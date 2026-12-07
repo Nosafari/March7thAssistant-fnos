@@ -1,0 +1,15 @@
+appname               = m7a
+version               = 3.3.45
+display_name          = 三月七小助手
+desc                  = 原生运行的三月七小助手控制台：安装后自动装好源码、运行时和浏览器，任务、定时、配置、队伍都在一个页面里。
+source                = thirdparty
+platform              = all
+maintainer            = community build
+distributor           = community build
+os_min_version        = 1.2.0
+desktop_uidir         = ui
+desktop_applaunchname = m7a.Application
+service_port          = 8088
+checkport             = true
+ctl_stop              = true
+changelog             = 3.3.45：总览指标卡、完整运行列表和建议检查可点击，分别跳转到对应任务页、计划页和账号页。

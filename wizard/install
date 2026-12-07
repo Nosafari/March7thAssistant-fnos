@@ -1,0 +1,31 @@
+[
+  {
+    "stepTitle": "三月七小助手",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "安装完成后先打开应用，在面板里点「安装资源」。源码、Python 运行时、浏览器和 OCR 模型会在后台装好，进度和日志都能看到。全程不需要 Docker。"
+      },
+      {
+        "type": "select",
+        "field": "wizard_mirror",
+        "label": "下载源",
+        "initValue": "cn",
+        "options": [
+          {
+            "label": "国内镜像（推荐，源码走 GitHub，依赖和浏览器走国内源）",
+            "value": "cn"
+          },
+          {
+            "label": "官方源（网络能直连时使用）",
+            "value": "global"
+          }
+        ]
+      },
+      {
+        "type": "tips",
+        "helpText": "面板默认不设访问密码，打开即用。需要时可以在应用的设置页里开启。"
+      }
+    ]
+  }
+]

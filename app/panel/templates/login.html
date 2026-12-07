@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>三月七小助手 · 登录</title>
+<style>
+  :root{color-scheme:light dark}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+       background:linear-gradient(160deg,#fbe9f1,#f6f4fb 55%,#eef6fb);color:#2b2630}
+  @media(prefers-color-scheme:dark){body{background:linear-gradient(160deg,#221a24,#1a1620 55%,#141a22);color:#f2edf5}
+    .card{background:#241e2c;box-shadow:0 18px 50px rgba(0,0,0,.45)}input{background:#2d2436;color:#f2edf5;border-color:#3a3144}}
+  .card{width:min(90vw,360px);padding:30px 26px;border-radius:14px;background:#fff;box-shadow:0 18px 50px rgba(120,60,100,.16)}
+  h1{font-size:20px;margin:0 0 6px}
+  p{font-size:13px;color:#8a7f88;margin:0 0 20px;line-height:1.6}
+  input{width:100%;padding:11px 13px;border:1px solid #e8dde5;border-radius:9px;font-size:15px;outline:none}
+  input:focus{border-color:#c93a76;box-shadow:0 0 0 3px rgba(201,58,118,.12)}
+  button{width:100%;margin-top:14px;padding:11px;border:0;border-radius:9px;background:#c93a76;color:#fff;font-size:15px;cursor:pointer}
+  .err{color:#c42b1c;font-size:13px;margin-top:10px;min-height:18px}
+</style>
+</head>
+<body>
+<form class="card" method="post" action="/login">
+  <h1>三月七小助手</h1>
+  <p>输入安装时设置的面板密码。任务、配置和资源安装都在这个控制台里。</p>
+  <input type="password" name="password" placeholder="面板密码" autofocus autocomplete="current-password">
+  <button type="submit">进入</button>
+  <div class="err">__ERROR__</div>
+</form>
+</body>
+</html>

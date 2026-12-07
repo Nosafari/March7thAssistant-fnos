@@ -1,0 +1,16 @@
+#!/bin/bash
+
+DATA="${TRIM_PKGVAR:-/vol1/@appdata/m7a}"
+APPDEST="${TRIM_APPDEST:-/vol1/@appcenter/m7a}"
+PYTHON="$DATA/python/cpython-3.12-linux-x86_64-gnu/bin/python3.12"
+SCHEDULER="$APPDEST/panel/scheduler.py"
+
+pkill -f "panel/panel.py" 2>/dev/null || true
+sleep 1
+
+if [ -f "$SCHEDULER" ]; then
+    LINE="* * * * * $PYTHON $SCHEDULER >> $DATA/scheduler.log 2>&1"
+    ( crontab -l 2>/dev/null | grep -v "panel/scheduler.py"; echo "$LINE" ) | crontab - 2>/dev/null || true
+fi
+
+exit 0
