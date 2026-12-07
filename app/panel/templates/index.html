@@ -720,7 +720,8 @@ function selectStaticSetting(id, name) {
       $('backup-msg').textContent = r.ok ? ('已备份到 ' + (d.path || '')) : '备份失败';
     };
     $('uninstall-btn').onclick = async () => {
-      if (!await askConfirm('卸载全部资源', '将停止任务和定时，并删除源码、运行时、浏览器、OCR、配置和账号。此操作不可恢复。')) return;
+      if (!await askConfirm('卸载全部资源', '将停止任务和定时，并删除源码、运行时、浏览器、OCR、配置和账号。')) return;
+      if (!await askConfirm('再次确认', '此操作不可恢复。删除后将无法运行任务，需要重新安装资源。确定继续？')) return;
       $('backup-msg').textContent = '正在清理…';
       const r = await api('/api/uninstall', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({dry_run:false})});
       const d = await r.json().catch(() => ({}));

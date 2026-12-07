@@ -1,5 +1,5 @@
 appname               = m7a
-version               = 1.0.47
+version               = 1.0.48
 display_name          = 三月七小助手
 desc                  = 原生运行的三月七小助手控制台：安装后自动装好源码、运行时和浏览器，任务、定时、配置、队伍都在一个页面里。
 source                = thirdparty
@@ -12,4 +12,4 @@ desktop_applaunchname = m7a.Application
 service_port          = 8088
 checkport             = true
 ctl_stop              = true
-changelog             = 1.0.47：修正卸载按钮形态，改为红色描边、不换行，放入右侧控件位。
+changelog             = 1.0.48：卸载全部资源增加第二次确认，明确提示不可恢复。
