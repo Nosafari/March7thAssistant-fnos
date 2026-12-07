@@ -1447,7 +1447,7 @@ def panel_version():
                 return match.group(1)
         except Exception:
             continue
-    return "3.3.24"
+    return "1.0.45"
 
 
 def overview_reading(text, key):
