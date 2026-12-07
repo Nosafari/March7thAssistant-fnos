@@ -1542,27 +1542,57 @@ def start_mirror_update():
     return True, None
 
 
+def _version_key(value):
+    return tuple(int(part) for part in re.findall(r"\d+", str(value or "")))
+
+
+def github_update():
+    urls = (
+        "https://api.github.com/repos/moesnow/March7thAssistant/releases/latest",
+        "https://github.kotori.top/https://api.github.com/repos/moesnow/March7thAssistant/releases/latest",
+    )
+    for url in urls:
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "m7a-fnos"})
+            with urllib.request.urlopen(request, timeout=10) as response:
+                data = json.loads(response.read())
+            tag = str(data.get("tag_name") or "").strip()
+            if tag:
+                return {"latest": tag, "url": data.get("html_url") or "", "notes": data.get("body") or ""}
+        except Exception:
+            continue
+    return None
+
+
 def check_update():
     text = read_config_text()
     cdk = str(get_scalar(text, "mirrorchyan_cdk") or "").strip()
     current = str((latest_run() or {}).get("version") or "").strip()
-    if not cdk:
-        return {"ok": False, "error": "还没有配置 Mirror 酱 CDK", "current": current}
-    url = ("https://mirrorchyan.com/api/resources/March7thAssistant/latest"
-           "?current_version=%s&cdk=%s&user_agent=m7a_app" % (quote(current), quote(cdk)))
-    try:
-        with urllib.request.urlopen(url, timeout=10) as resp:
-            data = json.loads(resp.read())
-    except Exception as exc:
-        return {"ok": False, "error": "请求失败：%s" % exc, "current": current}
-    if data.get("code") != 0:
-        return {"ok": False, "error": data.get("msg") or "Mirror 酱返回错误", "current": current}
-    info = data.get("data") or {}
-    version = str(info.get("version_name") or "").strip()
-    if not version or version == current:
-        return {"ok": True, "up_to_date": True, "current": current, "latest": current}
-    return {"ok": True, "up_to_date": False, "current": current, "latest": version,
-            "url": info.get("url"), "sha256": info.get("sha256") or "", "notes": info.get("release_note") or ""}
+    if cdk:
+        url = ("https://mirrorchyan.com/api/resources/March7thAssistant/latest"
+               "?current_version=%s&cdk=%s&user_agent=m7a_app" % (quote(current), quote(cdk)))
+        try:
+            with urllib.request.urlopen(url, timeout=10) as response:
+                data = json.loads(response.read())
+            if data.get("code") == 0:
+                info = data.get("data") or {}
+                version = str(info.get("version_name") or "").strip()
+                if version:
+                    if current and _version_key(version) <= _version_key(current):
+                        return {"ok": True, "up_to_date": True, "current": current, "latest": current, "source": "Mirror 酱"}
+                    return {"ok": True, "up_to_date": False, "current": current, "latest": version,
+                            "url": info.get("url"), "sha256": info.get("sha256") or "",
+                            "notes": info.get("release_note") or "", "source": "Mirror 酱"}
+        except Exception:
+            pass
+    github = github_update()
+    if github:
+        latest = github["latest"]
+        if current and _version_key(latest) <= _version_key(current):
+            return {"ok": True, "up_to_date": True, "current": current, "latest": current, "source": "GitHub"}
+        return {"ok": True, "up_to_date": False, "current": current, "latest": latest,
+                "url": github["url"], "sha256": "", "notes": github["notes"], "source": "GitHub"}
+    return {"ok": False, "error": "检查更新失败：Mirror 酱和 GitHub 都无法访问", "current": current}
 
 
 def weekly_status(text):

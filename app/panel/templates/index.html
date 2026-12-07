@@ -756,8 +756,8 @@ function selectSetting(id) {
       const r = await api('/api/check_update', {cache:'no-store'});
       const d = await r.json().catch(() => ({}));
       if (!d.ok) { $('upd-note').textContent = d.error || '检查失败'; return; }
-      if (d.up_to_date) { $('upd-note').textContent = '已是最新：' + d.current; return; }
-      $('upd-note').innerHTML = '发现新版本 ' + d.latest + '（当前 ' + d.current + '） <button class="btn mini" id="upd-apply">下载并更新</button>';
+      if (d.up_to_date) { $('upd-note').textContent = '已是最新：' + d.current + (d.source ? '（' + d.source + '）' : ''); return; }
+      $('upd-note').innerHTML = '发现新版本 ' + d.latest + '（当前 ' + d.current + (d.source ? '，来源 ' + d.source : '') + '） <button class="btn mini" id="upd-apply">下载并更新</button>';
       $('upd-apply').onclick = async () => {
         const rr = await api('/api/mirror_update', {method:'POST'});
         if (!rr.ok) { $('upd-note').textContent = await rr.text(); return; }
