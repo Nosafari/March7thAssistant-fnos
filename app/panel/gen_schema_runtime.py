@@ -332,6 +332,9 @@ def build():
                     options = filtered
             if key == "script_path":
                 default = ""
+            if key == "ui_theme" and options:
+                labels = {"auto": "跟随系统", "light": "三月", "dark": "长夜", "evernight": "长夜（解锁）"}
+                options = [{"label": labels.get(str(o.get("value")), o.get("label")), "value": o.get("value")} for o in options]
             if key in LOCKED:
                 skipped += 1
                 continue

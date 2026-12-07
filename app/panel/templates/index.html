@@ -270,7 +270,7 @@ body.dark .badge.err{background:rgba(255,138,122,.12);color:#ff8a7a}
     <div class="applogo"></div>
     <div class="apptitle">March7th Assistant</div>
     <div class="appver">飞牛NAS版</div>
-    <button class="themebtn" id="theme">切换长夜</button>
+    <button class="themebtn" id="theme">长夜</button>
   </div>
   <div class="body">
     <aside class="side">
@@ -810,6 +810,23 @@ function selectSetting(id) {
         if (!await askConfirm('更新源码', '从 GitHub 下载最新源码并重建菜单？运行时、浏览器和 OCR 会保留。')) return;
         const rr = await api('/api/update', {method:'POST'});
         $('upd-note').textContent = rr.ok ? '已开始更新源码，去总览看进度' : '更新失败';
+      };
+    };
+    const clientCard = document.createElement('div'); clientCard.className = 'setting-card';
+    clientCard.innerHTML = '<div class="setting-info"><div class="setting-title">客户端更新</div><div class="setting-desc" id="client-note">检查 FPK 新版本，下载后到应用中心手动安装</div></div><button class="btn" id="client-check">检查</button>';
+    box.appendChild(clientCard);
+    $('client-check').onclick = async () => {
+      $('client-note').textContent = '检查中…';
+      const r = await api('/api/client_update/check', {cache:'no-store'});
+      const d = await r.json().catch(() => ({}));
+      if (!d.ok) { $('client-note').textContent = d.error || '检查失败'; return; }
+      if (d.up_to_date) { $('client-note').textContent = '已是最新：' + d.current; return; }
+      $('client-note').innerHTML = '发现新版本 ' + d.latest + '（当前 ' + d.current + '） <button class="btn mini" id="client-download">下载 FPK</button>';
+      $('client-download').onclick = async () => {
+        $('client-note').textContent = '下载中…';
+        const rr = await api('/api/client_update/download', {method:'POST'});
+        const dd = await rr.json().catch(() => ({}));
+        $('client-note').textContent = rr.ok ? ('已下载到 ' + dd.path + '，请到应用中心手动安装') : '下载失败';
       };
     };
   }

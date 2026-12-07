@@ -1,5 +1,5 @@
 appname               = m7a
-version               = 1.0.56
+version               = 1.0.57
 display_name          = 三月七小助手
 desc                  = 原生运行的三月七小助手控制台：安装后自动装好源码、运行时和浏览器，任务、定时、配置、队伍都在一个页面里。
 source                = thirdparty
@@ -12,4 +12,4 @@ desktop_applaunchname = m7a.Application
 service_port          = 8088
 checkport             = true
 ctl_stop              = true
-changelog             = 1.0.56：补全深色模式，覆盖侧栏列表、任务项、按钮、气泡、开关、状态 pill 和设置卡 hover。
+changelog             = 1.0.57：新增客户端更新检查，可从 GitHub 下载 FPK 并提示到应用中心手动安装；浅色/深色主题命名为三月/长夜；README 补充 x64 和 ARM 支持。

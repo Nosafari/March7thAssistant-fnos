@@ -4,6 +4,8 @@
 
 把 [三月七小助手](https://github.com/moesnow/March7thAssistant) 装进飞牛 fnOS，用浏览器面板做配置、看运行、管定时。运行后端固定为「云·星穹铁道 + 无头浏览器」，不需要本地游戏客户端。
 
+支持 x86_64 和 arm64 的飞牛 fnOS。
+
 - 原项目：https://github.com/moesnow/March7thAssistant
 - 本项目：https://github.com/Nosafari/March7thAssistant-fnos
 - 许可证：GPL-3.0，与上游一致
@@ -82,9 +84,11 @@ fnpack build
 - `scripts/gen_schema.py`：开发期 schema 生成器
 - `ui/`、`config/`：飞牛应用元数据
 
-## arm64
+## 平台支持
 
-arm64 上会先尝试下载 Chrome for Testing 的 `linux-arm64` 内置浏览器（153/158），解压后写入 `browser_env.json`；下载失败时回退系统 `chromium` / `chromedriver`。仍失败会在安装日志里明确报错。系统还需要 Chromium 运行所需的底层库（libnss3、libatk 等）。
+- x86_64：完整支持。
+- arm64：支持。内置浏览器优先下载 Chrome for Testing 的 `linux-arm64`（153/158），解压后写入 `browser_env.json`；下载失败回退系统 `chromium` / `chromedriver`。系统还需要 Chromium 运行所需的底层库（libnss3、libatk 等）。
+- arm64 属于预览路径，任务和定时可用；如果遇到上游未覆盖的 arm64 依赖问题，请附安装日志。
 
 ## NAS 上有什么、没有什么
 

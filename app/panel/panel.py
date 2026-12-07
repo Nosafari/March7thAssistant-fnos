@@ -1618,6 +1618,62 @@ def uninstall_all(dry_run=True):
     return {"ok": True, "removed": removed}
 
 
+FPK_REPO = "Nosafari/March7thAssistant-fnos"
+
+
+def client_release():
+    urls = (
+        "https://api.github.com/repos/%s/releases/latest" % FPK_REPO,
+        "https://github.kotori.top/https://api.github.com/repos/%s/releases/latest" % FPK_REPO,
+    )
+    for url in urls:
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "m7a-fnos"})
+            with urllib.request.urlopen(request, timeout=10) as response:
+                data = json.loads(response.read())
+            tag = str(data.get("tag_name") or "").strip()
+            assets = data.get("assets") or []
+            fpk = next((item for item in assets if str(item.get("name", "")).endswith(".fpk")), None)
+            if tag:
+                return {
+                    "tag": tag,
+                    "url": (fpk or {}).get("browser_download_url") or "",
+                    "name": (fpk or {}).get("name") or "",
+                    "notes": data.get("body") or "",
+                }
+        except Exception:
+            continue
+    return None
+
+
+def check_client_update():
+    current = panel_version()
+    release = client_release()
+    if not release:
+        return {"ok": False, "error": "无法访问 GitHub Releases", "current": current}
+    latest = release["tag"].lstrip("v")
+    if _version_key(latest) <= _version_key(current):
+        return {"ok": True, "up_to_date": True, "current": current, "latest": current}
+    return {"ok": True, "up_to_date": False, "current": current, "latest": latest,
+            "url": release["url"], "name": release["name"], "notes": release["notes"]}
+
+
+def download_client_update():
+    info = check_client_update()
+    if not info.get("ok"):
+        return False, info.get("error") or "检查更新失败"
+    if info.get("up_to_date"):
+        return False, "已经是最新版本"
+    if not info.get("url"):
+        return False, "没有找到 FPK 下载地址"
+    target_dir = DATA / "updates"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = target_dir / (info["name"] or ("m7a-native-" + info["latest"] + ".fpk"))
+    with urllib.request.urlopen(info["url"], timeout=120) as response, target.open("wb") as out:
+        shutil.copyfileobj(response, out)
+    return True, str(target)
+
+
 def channel_catalog_data():
     text = read_config_text()
     added = get_value(text, "notification_added_channels", "channels") or []
@@ -1898,6 +1954,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/check_update":
             self.send_json(200, check_update())
             return
+        if path == "/api/client_update/check":
+            self.send_json(200, check_client_update())
+            return
         if path == "/api/channels":
             self.send_json(200, channel_catalog_data())
             return
@@ -2014,6 +2073,13 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 payload = {}
             self.send_json(200, uninstall_all(dry_run=bool(payload.get("dry_run"))))
+            return
+        if path == "/api/client_update/download":
+            ok, result = download_client_update()
+            if ok:
+                self.send_json(200, {"ok": True, "path": result})
+            else:
+                self.send_text(409, result)
             return
         if path == "/api/upload/banner":
             try:
