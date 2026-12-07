@@ -830,6 +830,21 @@ function selectSetting(id) {
       };
     };
   }
+  if (id === 'advanced') {
+    const box = $('setting-detail');
+    const card = document.createElement('div'); card.className = 'setting-card';
+    card.innerHTML = '<div class="setting-info"><div class="setting-title">允许局域网访问</div><div class="setting-desc" id="net-note">关闭后只监听 127.0.0.1，飞牛桌面入口可能无法打开。修改后重启应用生效。</div></div><div class="setting-control"><div class="sw" id="net-lan"></div></div>';
+    box.appendChild(card);
+    const sw = $('net-lan');
+    api('/api/network').then((r) => r.json()).then((d) => { sw.classList.toggle('on', !!d.allow_lan); });
+    sw.onclick = async () => {
+      const next = !sw.classList.contains('on');
+      sw.classList.toggle('on', next);
+      const r = await api('/api/network', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({allow_lan: next})});
+      if (!r.ok) { sw.classList.toggle('on', !next); toast('保存失败', true); }
+      else { $('net-note').textContent = next ? '已允许局域网访问，重启应用后生效' : '已关闭局域网访问，重启应用后生效'; }
+    };
+  }
   loadValues();
 }
 

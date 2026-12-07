@@ -57,7 +57,16 @@ pkill -f "panel/panel.py" 2>/dev/null || true
     export M7A_APP_DEST="$TRIM_APPDEST"
     export M7A_DATA_DIR="$DATA"
     export M7A_PANEL_PORT=8088
-    export M7A_BIND="${M7A_BIND:-0.0.0.0}"
+    if [ -f "$DATA/network.json" ]; then
+        ALLOW_LAN="$(python3 -c 'import json,sys;print(str(json.load(open(sys.argv[1])).get("allow_lan", True)).lower())' "$DATA/network.json" 2>/dev/null || echo true)"
+    else
+        ALLOW_LAN=true
+    fi
+    if [ "$ALLOW_LAN" = "false" ]; then
+        export M7A_BIND=127.0.0.1
+    else
+        export M7A_BIND=0.0.0.0
+    fi
     export M7A_SHARE_DIR="${TRIM_DATA_SHARE_PATHS:-}"
     export M7A_PANEL_PATH="$PANEL"
     export M7A_PANEL_LOG="$LOG"

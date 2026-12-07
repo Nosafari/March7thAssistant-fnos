@@ -18,6 +18,7 @@ import json
 import os
 import platform
 import re
+import secrets
 import shutil
 import signal
 import socket
@@ -40,7 +41,15 @@ APP_DEST = Path(os.environ.get("M7A_APP_DEST", Path(__file__).resolve().parent.p
 DATA = Path(os.environ.get("M7A_DATA_DIR", "/var/apps/m7a/var"))
 PANEL_DIR = Path(__file__).resolve().parent
 PORT = int(os.environ.get("M7A_PANEL_PORT", "8088"))
-BIND = os.environ.get("M7A_BIND", "0.0.0.0")
+def allow_lan():
+    try:
+        with open(DATA / "network.json", encoding="utf-8") as handle:
+            return bool(json.load(handle).get("allow_lan", True))
+    except Exception:
+        return True
+
+
+BIND = os.environ.get("M7A_BIND") or ("0.0.0.0" if allow_lan() else "127.0.0.1")
 PASSWORD = os.environ.get("M7A_PANEL_PASSWORD", "")
 USERNAME = os.environ.get("M7A_PANEL_USER", "m7a")
 MIRROR = os.environ.get("M7A_MIRROR", "cn")
@@ -62,6 +71,24 @@ PYTHON_DIR = DATA / "python"
 COOKIE_NAME = "m7a_session"
 SETTINGS_FILE = DATA / "settings.json"
 PASSWORD_FILE = DATA / "panel_password"
+
+
+def ensure_initial_password():
+    try:
+        if PASSWORD_FILE.exists() and PASSWORD_FILE.read_text(encoding="utf-8").strip():
+            return
+    except Exception:
+        pass
+    if PASSWORD:
+        return
+    password = "m7a-" + secrets.token_hex(4)
+    PASSWORD_FILE.parent.mkdir(parents=True, exist_ok=True)
+    PASSWORD_FILE.write_text(password, encoding="utf-8")
+    os.chmod(PASSWORD_FILE, 0o600)
+    note = DATA / "initial_password.txt"
+    note.write_text("首次登录密码：%s\n登录后请在设置里修改。\n" % password, encoding="utf-8")
+    os.chmod(note, 0o600)
+    append_log("[security] initial password generated, see initial_password.txt")
 
 
 def current_password():
@@ -1999,6 +2026,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/client_update/check":
             self.send_json(200, check_client_update())
             return
+        if path == "/api/network":
+            self.send_json(200, {"allow_lan": allow_lan()})
+            return
         if path == "/api/channels":
             self.send_json(200, channel_catalog_data())
             return
@@ -2115,6 +2145,15 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 payload = {}
             self.send_json(200, uninstall_all(dry_run=bool(payload.get("dry_run"))))
+            return
+        if path == "/api/network":
+            try:
+                data = json.loads(body or "{}")
+                allow = bool(data.get("allow_lan", True))
+                (DATA / "network.json").write_text(json.dumps({"allow_lan": allow}, ensure_ascii=False), encoding="utf-8")
+                self.send_json(200, {"ok": True, "allow_lan": allow, "restart": True})
+            except Exception as exc:
+                self.send_text(500, "保存失败：%s" % exc)
             return
         if path == "/api/client_update/download":
             ok, result = download_client_update()
@@ -2366,6 +2405,7 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     DATA.mkdir(parents=True, exist_ok=True)
     LOGS.mkdir(parents=True, exist_ok=True)
+    ensure_initial_password()
     stale_install_check()
     threading.Thread(target=scheduler_loop, daemon=True).start()
     server = ThreadingHTTPServer((BIND, PORT), Handler)
