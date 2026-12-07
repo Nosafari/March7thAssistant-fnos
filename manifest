@@ -1,5 +1,5 @@
 appname               = m7a
-version               = 1.0.59
+version               = 1.0.60
 display_name          = 三月七小助手
 desc                  = 原生运行的三月七小助手控制台：安装后自动装好源码、运行时和浏览器，任务、定时、配置、队伍都在一个页面里。
 source                = thirdparty
@@ -12,4 +12,4 @@ desktop_applaunchname = m7a.Application
 service_port          = 8088
 checkport             = true
 ctl_stop              = true
-changelog             = 1.0.59：首次启动生成随机初始密码，消除无密码抢注窗口；新增「允许局域网访问」开关，写入 network.json 并由启动脚本读取。
+changelog             = 1.0.60：修复 cmd/main start 误判 $PYTHON 导致启动即退出、应用被飞牛自动禁用；cmd/main start 不再依赖 venv。

@@ -46,11 +46,7 @@ start)
         install_cron
         exit 0
     fi
-    if [ ! -x "$PYTHON" ]; then
-    exit 0
-fi
-
-pkill -f "panel/panel.py" 2>/dev/null || true
+    pkill -f "panel/panel.py" 2>/dev/null || true
     sleep 1
     install_cron
     cd "$TRIM_APPDEST" || exit 1
