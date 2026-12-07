@@ -1,5 +1,5 @@
 appname               = m7a
-version               = 1.0.51
+version               = 1.0.53
 display_name          = 三月七小助手
 desc                  = 原生运行的三月七小助手控制台：安装后自动装好源码、运行时和浏览器，任务、定时、配置、队伍都在一个页面里。
 source                = thirdparty
@@ -12,4 +12,4 @@ desktop_applaunchname = m7a.Application
 service_port          = 8088
 checkport             = true
 ctl_stop              = true
-changelog             = 1.0.51：修复 arm64 cron 解释器路径，支持系统 chromium 兜底，arm64 安装前提示。
+changelog             = 1.0.53：面板默认只监听 127.0.0.1，外部网页无法直连；需要时用 M7A_BIND 放开。

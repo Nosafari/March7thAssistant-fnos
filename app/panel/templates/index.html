@@ -109,6 +109,8 @@ a.taskbtn{text-decoration:none}
 .metric[data-go]{cursor:pointer;transition:border-color .15s,box-shadow .15s}
 .metric[data-go]:hover{border-color:var(--pink);box-shadow:0 4px 14px rgba(180,90,140,.08)}
 .plan-row{cursor:pointer}
+.security-banner{margin-bottom:12px;padding:10px 14px;border:1px solid #f0c36d;background:#fff8e6;color:#7a5a00;border-radius:9px;font-size:12px;line-height:1.5}
+.security-banner a{color:#b26a00;cursor:pointer;text-decoration:underline;margin-left:8px}
 .plan-row:hover{background:rgba(248,238,245,.45)}
 #advice{cursor:pointer}
 .c2 .bar i{background:var(--green)}
@@ -273,6 +275,7 @@ body.dark label.field input,body.dark label.field select,body.dark .schedrow inp
             <button class="btn" id="w-btn">安装资源</button>
           </div>
         </div>
+        <div class="security-banner" id="security-banner" hidden>面板未设访问密码，同一局域网内任何人都能打开并操作任务、账号和配置。<a id="security-open">去设置</a><a id="security-dismiss">暂不设置</a></div>
         <div class="panel" id="install-panel" style="margin-bottom:12px" hidden>
           <h2>安装进度 <span class="muted" id="install-state"></span></h2>
           <div class="steps" id="steps"></div>
@@ -984,6 +987,31 @@ function askConfirm(title, message) {
   });
 }
 
+let securityShown = false;
+function showSecurityModal() {
+  if (securityShown) return;
+  securityShown = true;
+  const mask = document.createElement('div');
+  mask.className = 'modal-mask';
+  mask.innerHTML = '<div class="modal"><div class="modal-title">设置访问密码</div><div class="modal-body">面板现在没有密码，同一局域网内的任何人都能打开并操作任务、账号和配置。<br><br><input id="sec-pass" type="password" placeholder="新密码（至少 4 位）" style="width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--text)"><div class="modal-actions"><button class="btn ghost" id="sec-skip">暂不设置</button><button class="btn" id="sec-save">设置密码</button></div></div>';
+  document.body.appendChild(mask);
+  const close = () => { mask.remove(); securityShown = false; };
+  mask.querySelector('#sec-save').onclick = async () => {
+    const pwd = mask.querySelector('#sec-pass').value;
+    if (pwd.length < 4) { toast('密码至少 4 位', true); return; }
+    const r = await api('/api/settings/password', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({old:'', new:pwd})});
+    if (r.ok) { toast('密码已设置'); close(); setTimeout(() => location.reload(), 600); }
+    else { toast(await r.text(), true); }
+  };
+  mask.querySelector('#sec-skip').onclick = () => {
+    if (confirm('不设密码，局域网内任何人都能访问面板。确定跳过？')) {
+      localStorage.setItem('m7a_skip_password', '1');
+      close();
+    }
+  };
+  mask.onclick = (e) => { if (e.target === mask) close(); };
+}
+
 function toast(text, err) {
   let el = document.getElementById('toast');
   if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; document.body.appendChild(el); }
@@ -1441,6 +1469,9 @@ async function refreshStatus() {
     INSTALLED = !!s.installed;
     if (INSTALLED !== was) { if (INSTALLED) loadSchema(); else updateNav(); }
     renderInstall(s); renderTask(s); updateOverview(s); loadRun();
+    const banner = $('security-banner');
+    if (banner) banner.hidden = !!s.password_set;
+    if (s.password_set === false && !localStorage.getItem('m7a_skip_password')) showSecurityModal();
     if (s.install && s.install.status === 'running') refreshInstallLog();
   } catch (e) {}
 }
@@ -1550,6 +1581,11 @@ async function delWorkflow(name) {
   if (r.ok) loadWorkflows();
 }
 $('wf-new').onclick = newWorkflow;
+if ($('security-open')) $('security-open').onclick = () => { securityShown = false; showSecurityModal(); };
+if ($('security-dismiss')) $('security-dismiss').onclick = () => {
+  localStorage.setItem('m7a_skip_password', '1');
+  if ($('security-banner')) $('security-banner').hidden = true;
+};
 document.querySelectorAll('.metric[data-go]').forEach((card) => {
   card.onclick = () => {
     const go = card.dataset.go;

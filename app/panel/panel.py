@@ -40,6 +40,7 @@ APP_DEST = Path(os.environ.get("M7A_APP_DEST", Path(__file__).resolve().parent.p
 DATA = Path(os.environ.get("M7A_DATA_DIR", "/var/apps/m7a/var"))
 PANEL_DIR = Path(__file__).resolve().parent
 PORT = int(os.environ.get("M7A_PANEL_PORT", "8088"))
+BIND = os.environ.get("M7A_BIND", "127.0.0.1")
 PASSWORD = os.environ.get("M7A_PANEL_PASSWORD", "")
 USERNAME = os.environ.get("M7A_PANEL_USER", "m7a")
 MIRROR = os.environ.get("M7A_MIRROR", "cn")
@@ -2214,7 +2215,7 @@ def main():
     LOGS.mkdir(parents=True, exist_ok=True)
     stale_install_check()
     threading.Thread(target=scheduler_loop, daemon=True).start()
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    server = ThreadingHTTPServer((BIND, PORT), Handler)
     server.daemon_threads = True
     print("m7a native panel listening on :%d, data=%s" % (PORT, DATA), flush=True)
     server.serve_forever()
