@@ -436,15 +436,56 @@ def py_exe():
     return VENV / "bin" / "python"
 
 
+ARM64_BROWSER_VERSIONS = ("158.0.8127.107", "153.0.8001.0")
+
+
+def download_arm64_browser():
+    target = DATA / "browser_arm64"
+    shutil.rmtree(target, ignore_errors=True)
+    target.mkdir(parents=True, exist_ok=True)
+    last_error = None
+    for version in ARM64_BROWSER_VERSIONS:
+        try:
+            base = "https://storage.googleapis.com/chrome-for-testing-public/%s/linux-arm64/" % version
+            for name in ("chrome-linux-arm64.zip", "chromedriver-linux-arm64.zip"):
+                archive = target / name
+                append_log("[install] arm64 下载 %s/%s" % (version, name))
+                urllib.request.urlretrieve(base + name, archive)
+                with zipfile.ZipFile(archive) as zf:
+                    zf.extractall(target)
+                archive.unlink(missing_ok=True)
+            browser = target / "chrome-linux-arm64" / "chrome"
+            driver = target / "chromedriver-linux-arm64" / "chromedriver"
+            if not browser.is_file() or not driver.is_file():
+                raise RuntimeError("解压后找不到 chrome/chromedriver")
+            browser.chmod(0o755)
+            driver.chmod(0o755)
+            write_json(DATA / "browser_env.json", {
+                "MARCH7TH_BROWSER_PATH": str(browser),
+                "MARCH7TH_DRIVER_PATH": str(driver),
+            })
+            append_log("[install] arm64 内置浏览器就绪: %s" % version)
+            return
+        except Exception as exc:
+            last_error = exc
+            continue
+    raise RuntimeError("arm64 内置浏览器下载失败: %s" % last_error)
+
+
 def step_browser():
     if platform.machine().lower() in ("aarch64", "arm64"):
+        try:
+            download_arm64_browser()
+            return
+        except Exception as exc:
+            append_log("[install] arm64 内置浏览器不可用: %s" % exc)
         browser = os.environ.get("MARCH7TH_BROWSER_PATH") or shutil.which("chromium") or shutil.which("chromium-browser")
         driver = os.environ.get("MARCH7TH_DRIVER_PATH") or shutil.which("chromedriver") or shutil.which("chromium-driver")
         if browser and driver:
             write_json(DATA / "browser_env.json", {"MARCH7TH_BROWSER_PATH": browser, "MARCH7TH_DRIVER_PATH": driver})
             append_log("[install] arm64 使用系统浏览器: %s / %s" % (browser, driver))
             return
-        raise RuntimeError("arm64 暂不支持内置浏览器：请先安装 chromium 和 chromium-driver，或设置 MARCH7TH_BROWSER_PATH / MARCH7TH_DRIVER_PATH")
+        raise RuntimeError("arm64 内置浏览器下载失败，且未找到系统 chromium/chromedriver。请安装 chromium 和 chromium-driver，或设置 MARCH7TH_BROWSER_PATH / MARCH7TH_DRIVER_PATH")
     env = build_env({"MARCH7TH_BROWSER_DOWNLOAD_USE_MIRROR": "true"})
     code = run_cmd([str(py_exe()), "build.py", "--task", "browser"], cwd=SRC, env=env)
     if code != 0:

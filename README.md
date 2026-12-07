@@ -82,6 +82,10 @@ fnpack build
 - `scripts/gen_schema.py`：开发期 schema 生成器
 - `ui/`、`config/`：飞牛应用元数据
 
+## arm64
+
+arm64 上会先尝试下载 Chrome for Testing 的 `linux-arm64` 内置浏览器（153/158），解压后写入 `browser_env.json`；下载失败时回退系统 `chromium` / `chromedriver`。仍失败会在安装日志里明确报错。系统还需要 Chromium 运行所需的底层库（libnss3、libatk 等）。
+
 ## NAS 上有什么、没有什么
 
 有：总览、任务配置、运行、定时、账号、设置、日志、云游戏实时画面。
