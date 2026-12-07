@@ -24,7 +24,7 @@ install_cron() {
         printf '%s scheduler: python interpreter not found\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$DATA/scheduler.log"
         return 0
     }
-    LINE="* * * * * $PYTHON $SCHEDULER >> $DATA/scheduler.log 2>&1"
+    LINE="* * * * * M7A_DATA_DIR=$DATA M7A_APP_DEST=$TRIM_APPDEST $PYTHON $SCHEDULER >> $DATA/scheduler.log 2>&1"
     ( crontab -l 2>/dev/null | grep -v "panel/scheduler.py"; echo "$LINE" ) | crontab - 2>/dev/null || true
 }
 
@@ -46,7 +46,11 @@ start)
         install_cron
         exit 0
     fi
-    pkill -f "panel/panel.py" 2>/dev/null || true
+    if [ ! -x "$PYTHON" ]; then
+    exit 0
+fi
+
+pkill -f "panel/panel.py" 2>/dev/null || true
     sleep 1
     install_cron
     cd "$TRIM_APPDEST" || exit 1

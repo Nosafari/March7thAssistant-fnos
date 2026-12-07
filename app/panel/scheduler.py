@@ -4,9 +4,12 @@ import fcntl
 import os
 import sys
 
-os.environ.setdefault("M7A_DATA_DIR", "/vol1/@appdata/m7a")
-os.environ.setdefault("M7A_APP_DEST", "/vol1/@appcenter/m7a")
-sys.path.insert(0, "/vol1/@appcenter/m7a/panel")
+PANEL_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, PANEL_DIR)
+
+if not os.environ.get("M7A_DATA_DIR"):
+    raise SystemExit("M7A_DATA_DIR not set")
+os.environ.setdefault("M7A_APP_DEST", os.path.dirname(PANEL_DIR))
 
 import panel  # noqa: E402
 

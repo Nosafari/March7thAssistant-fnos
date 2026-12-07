@@ -464,6 +464,12 @@ def download_arm64_browser():
                     raise RuntimeError("解压后找不到 chrome/chromedriver")
                 browser.chmod(0o755)
                 driver.chmod(0o755)
+                for root_dir, _, files in os.walk(target):
+                    for name in files:
+                        try:
+                            (Path(root_dir) / name).chmod(0o755)
+                        except Exception:
+                            pass
                 write_json(DATA / "browser_env.json", {
                     "MARCH7TH_BROWSER_PATH": str(browser),
                     "MARCH7TH_DRIVER_PATH": str(driver),
@@ -478,17 +484,17 @@ def download_arm64_browser():
 
 def step_browser():
     if platform.machine().lower() in ("aarch64", "arm64"):
-        try:
-            download_arm64_browser()
-            return
-        except Exception as exc:
-            append_log("[install] arm64 内置浏览器不可用: %s" % exc)
         browser = os.environ.get("MARCH7TH_BROWSER_PATH") or shutil.which("chromium") or shutil.which("chromium-browser")
         driver = os.environ.get("MARCH7TH_DRIVER_PATH") or shutil.which("chromedriver") or shutil.which("chromium-driver")
         if browser and driver:
             write_json(DATA / "browser_env.json", {"MARCH7TH_BROWSER_PATH": browser, "MARCH7TH_DRIVER_PATH": driver})
             append_log("[install] arm64 使用系统浏览器: %s / %s" % (browser, driver))
             return
+        try:
+            download_arm64_browser()
+            return
+        except Exception as exc:
+            append_log("[install] arm64 内置浏览器不可用: %s" % exc)
         raise RuntimeError("arm64 内置浏览器下载失败，且未找到系统 chromium/chromedriver。请安装 chromium 和 chromium-driver，或设置 MARCH7TH_BROWSER_PATH / MARCH7TH_DRIVER_PATH")
     env = build_env({"MARCH7TH_BROWSER_DOWNLOAD_USE_MIRROR": "true"})
     code = run_cmd([str(py_exe()), "build.py", "--task", "browser"], cwd=SRC, env=env)
@@ -517,6 +523,22 @@ def link_or_copy(src, dst):
         shutil.copytree(src, dst)
 
 
+def install_scheduler_cron():
+    scheduler = PANEL_DIR / "scheduler.py"
+    python = VENV / "bin" / "python"
+    if not python.exists() or not scheduler.exists():
+        return
+    line = "* * * * * M7A_DATA_DIR=%s M7A_APP_DEST=%s %s %s >> %s 2>&1" % (
+        DATA, PANEL_DIR.parent, python, scheduler, DATA / "scheduler.log")
+    try:
+        result = subprocess.run(["crontab", "-l"], capture_output=True, text=True, timeout=10)
+        lines = [item for item in (result.stdout or "").splitlines() if "panel/scheduler.py" not in item]
+        subprocess.run(["crontab", "-"], input="\n".join(lines + [line]) + "\n", text=True, timeout=10)
+        append_log("[install] cron updated")
+    except Exception as exc:
+        append_log("[install] cron update failed: %s" % exc)
+
+
 def step_finalize():
     LOGS.mkdir(parents=True, exist_ok=True)
     BROWSER.mkdir(parents=True, exist_ok=True)
@@ -534,6 +556,10 @@ def step_finalize():
     profile = SRC / "3rdparty/WebBrowser/UserProfile"
     profile.parent.mkdir(parents=True, exist_ok=True)
     link_or_copy(BROWSER, profile)
+    try:
+        install_scheduler_cron()
+    except Exception:
+        pass
     try:
         regenerate_schema()
         append_log("[install] schema regenerated")
@@ -997,6 +1023,22 @@ def scheduler_tick():
         write_json(SCHEDULE_STATE, {k: v for k, v in state.items() if k[:10] >= today})
 
 
+def scheduler_tick_locked():
+    lock_path = DATA / "scheduler.lock"
+    try:
+        import fcntl
+        with open(lock_path, "a+") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            scheduler_tick()
+    except BlockingIOError:
+        return
+    except Exception:
+        try:
+            scheduler_tick()
+        except Exception:
+            pass
+
+
 def scheduler_loop():
     while True:
         try:
@@ -1004,7 +1046,7 @@ def scheduler_loop():
         except Exception as exc:
             print("poll error:", exc, flush=True)
         try:
-            scheduler_tick()
+            scheduler_tick_locked()
         except Exception as exc:
             print("schedule error:", exc, flush=True)
         time.sleep(15)

@@ -14,8 +14,8 @@ fi
 pkill -f "panel/panel.py" 2>/dev/null || true
 sleep 1
 
-if [ -f "$SCHEDULER" ]; then
-    LINE="* * * * * $PYTHON $SCHEDULER >> $DATA/scheduler.log 2>&1"
+if [ -f "$SCHEDULER" ] && [ -x "$PYTHON" ]; then
+    LINE="* * * * * M7A_DATA_DIR=$DATA M7A_APP_DEST=$APPDEST $PYTHON $SCHEDULER >> $DATA/scheduler.log 2>&1"
     ( crontab -l 2>/dev/null | grep -v "panel/scheduler.py"; echo "$LINE" ) | crontab - 2>/dev/null || true
 fi
 
