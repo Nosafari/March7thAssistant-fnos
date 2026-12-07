@@ -1,5 +1,7 @@
 # 三月七小助手 · 飞牛 NAS 版
 
+![预览](docs/preview.png)
+
 把 [三月七小助手](https://github.com/moesnow/March7thAssistant) 装进飞牛 fnOS，用浏览器面板做配置、看运行、管定时。运行后端固定为「云·星穹铁道 + 无头浏览器」，不需要本地游戏客户端。
 
 - 原项目：https://github.com/moesnow/March7thAssistant
