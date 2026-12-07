@@ -766,19 +766,11 @@ function selectSetting(id) {
       const d = await r.json().catch(() => ({}));
       if (!d.ok) { $('upd-note').textContent = d.error || '检查失败'; return; }
       if (d.up_to_date) { $('upd-note').textContent = '已是最新：' + d.current + (d.source ? '（' + d.source + '）' : ''); return; }
-      $('upd-note').innerHTML = '发现新版本 ' + d.latest + '（当前 ' + d.current + (d.source ? '，来源 ' + d.source : '') + '） <button class="btn mini" id="upd-apply">下载并更新</button>';
-      $('upd-apply').onclick = async () => {
-        const rr = await api('/api/mirror_update', {method:'POST'});
-        if (!rr.ok) { $('upd-note').textContent = await rr.text(); return; }
-        const poll = setInterval(async () => {
-          const sr = await api('/api/mirror_update/status', {cache:'no-store'});
-          const sd = await sr.json();
-          $('upd-note').textContent = sd.message || sd.status;
-          if (sd.status === 'done' || sd.status === 'failed') {
-            clearInterval(poll);
-            if (sd.status === 'done') $('upd-note').textContent = sd.message + '，刷新页面生效';
-          }
-        }, 2000);
+      $('upd-note').innerHTML = '发现新版本 ' + d.latest + '（当前 ' + d.current + (d.source ? '，来源 ' + d.source : '') + '）<div class="setting-desc">这是原版版本号。NAS 源码请用「更新源码」同步，不要下载客户端包。</div> <button class="btn mini" id="upd-source">更新源码</button>';
+      $('upd-source').onclick = async () => {
+        if (!await askConfirm('更新源码', '从 GitHub 下载最新源码并重建菜单？运行时、浏览器和 OCR 会保留。')) return;
+        const rr = await api('/api/update', {method:'POST'});
+        $('upd-note').textContent = rr.ok ? '已开始更新源码，去总览看进度' : '更新失败';
       };
     };
   }

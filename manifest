@@ -1,5 +1,5 @@
 appname               = m7a
-version               = 1.0.48
+version               = 1.0.50
 display_name          = 三月七小助手
 desc                  = 原生运行的三月七小助手控制台：安装后自动装好源码、运行时和浏览器，任务、定时、配置、队伍都在一个页面里。
 source                = thirdparty
@@ -12,4 +12,4 @@ desktop_applaunchname = m7a.Application
 service_port          = 8088
 checkport             = true
 ctl_stop              = true
-changelog             = 1.0.48：卸载全部资源增加第二次确认，明确提示不可恢复。
+changelog             = 1.0.50：移除 Mirror 酱相关入口和下载逻辑，更新检查只走 GitHub Releases，源码更新走 GitHub 源码包。

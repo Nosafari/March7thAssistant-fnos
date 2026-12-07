@@ -3061,6 +3061,17 @@
        "visible_if": null,
        "value_type": "string",
        "choices": null
+      },
+      {
+       "key": "mirrorchyan_cdk",
+       "label": "Mirror 酱 CDK",
+       "type": "password",
+       "options": [],
+       "default": "",
+       "help": "MirrorChyan CDK",
+       "visible_if": null,
+       "value_type": "string",
+       "choices": null
       }
      ]
     }

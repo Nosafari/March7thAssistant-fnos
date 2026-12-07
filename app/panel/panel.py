@@ -1462,86 +1462,6 @@ def overview_reading(text, key):
         return None
 
 
-def mirror_update_worker(url, sha256, version, filename):
-    state = {"status": "running", "version": version, "message": "下载中"}
-    write_json(MIRROR_STATE, state)
-    tmp = DATA / "update"
-    tmp.mkdir(parents=True, exist_ok=True)
-    archive = tmp / (filename or "March7thAssistant.zip")
-    try:
-        urllib.request.urlretrieve(url, archive)
-        state["message"] = "校验中"
-        write_json(MIRROR_STATE, state)
-        if sha256:
-            actual = hashlib.sha256(archive.read_bytes()).hexdigest()
-            if actual.lower() != sha256.lower():
-                raise RuntimeError("校验失败")
-        state["message"] = "解压中"
-        write_json(MIRROR_STATE, state)
-        extract = tmp / "extract"
-        shutil.rmtree(extract, ignore_errors=True)
-        with zipfile.ZipFile(archive) as zf:
-            zf.extractall(extract)
-        roots = [p for p in extract.iterdir() if p.is_dir() and (p / "main.py").is_file()]
-        if not roots:
-            raise RuntimeError("压缩包结构不正确")
-        root = roots[0]
-        state["message"] = "备份旧源码"
-        write_json(MIRROR_STATE, state)
-        backup = DATA / ("src_backup_" + datetime.now().strftime("%Y%m%d-%H%M%S"))
-        backup.mkdir(parents=True, exist_ok=True)
-        for item in SRC.iterdir():
-            if item.name in (".venv", "logs", "3rdparty", "config.yaml"):
-                continue
-            target = backup / item.name
-            if item.is_dir():
-                shutil.copytree(item, target, ignore=shutil.ignore_patterns("__pycache__"))
-            else:
-                shutil.copy2(item, target)
-        state["message"] = "替换源码"
-        write_json(MIRROR_STATE, state)
-        for item in root.iterdir():
-            if item.name in (".venv", "logs", "3rdparty", "config.yaml"):
-                continue
-            dest = SRC / item.name
-            if dest.is_dir():
-                shutil.rmtree(dest, ignore_errors=True)
-            if item.is_dir():
-                shutil.copytree(item, dest)
-            else:
-                shutil.copy2(item, dest)
-        state["message"] = "重建菜单"
-        write_json(MIRROR_STATE, state)
-        regenerate_schema()
-        inst = load_install()
-        inst["source_version"] = version
-        save_install(inst)
-        state["status"] = "done"
-        state["message"] = "已更新到 " + version
-        write_json(MIRROR_STATE, state)
-    except Exception as exc:
-        state["status"] = "failed"
-        state["message"] = str(exc)
-        write_json(MIRROR_STATE, state)
-
-
-def start_mirror_update():
-    if not installed():
-        return False, "资源还没装好"
-    if task_snapshot().get("status") == "running":
-        return False, "任务运行中，先停止再更新"
-    info = check_update()
-    if not info.get("ok"):
-        return False, info.get("error") or "检查更新失败"
-    if info.get("up_to_date"):
-        return False, "已经是最新版本"
-    if not info.get("url"):
-        return False, "Mirror 酱没有返回下载地址"
-    threading.Thread(target=mirror_update_worker, args=(info["url"], info.get("sha256"),
-                     info.get("latest"), None), daemon=True).start()
-    return True, None
-
-
 def _version_key(value):
     return tuple(int(part) for part in re.findall(r"\d+", str(value or "")))
 
@@ -1565,34 +1485,15 @@ def github_update():
 
 
 def check_update():
-    text = read_config_text()
-    cdk = str(get_scalar(text, "mirrorchyan_cdk") or "").strip()
     current = str((latest_run() or {}).get("version") or "").strip()
-    if cdk:
-        url = ("https://mirrorchyan.com/api/resources/March7thAssistant/latest"
-               "?current_version=%s&cdk=%s&user_agent=m7a_app" % (quote(current), quote(cdk)))
-        try:
-            with urllib.request.urlopen(url, timeout=10) as response:
-                data = json.loads(response.read())
-            if data.get("code") == 0:
-                info = data.get("data") or {}
-                version = str(info.get("version_name") or "").strip()
-                if version:
-                    if current and _version_key(version) <= _version_key(current):
-                        return {"ok": True, "up_to_date": True, "current": current, "latest": current, "source": "Mirror 酱"}
-                    return {"ok": True, "up_to_date": False, "current": current, "latest": version,
-                            "url": info.get("url"), "sha256": info.get("sha256") or "",
-                            "notes": info.get("release_note") or "", "source": "Mirror 酱"}
-        except Exception:
-            pass
     github = github_update()
     if github:
         latest = github["latest"]
         if current and _version_key(latest) <= _version_key(current):
             return {"ok": True, "up_to_date": True, "current": current, "latest": current, "source": "GitHub"}
         return {"ok": True, "up_to_date": False, "current": current, "latest": latest,
-                "url": github["url"], "sha256": "", "notes": github["notes"], "source": "GitHub"}
-    return {"ok": False, "error": "检查更新失败：Mirror 酱和 GitHub 都无法访问", "current": current}
+                "url": github["url"], "notes": github["notes"], "source": "GitHub"}
+    return {"ok": False, "error": "检查更新失败：无法访问 GitHub Releases", "current": current}
 
 
 def weekly_status(text):
@@ -1688,7 +1589,6 @@ def channel_catalog_data():
 
 
 WORKFLOWS = DATA / "workflows"
-MIRROR_STATE = DATA / "mirror_update.json"
 
 
 def list_workflows():
@@ -1937,9 +1837,6 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/check_update":
             self.send_json(200, check_update())
             return
-        if path == "/api/mirror_update/status":
-            self.send_json(200, read_json(MIRROR_STATE, {"status": "idle"}))
-            return
         if path == "/api/channels":
             self.send_json(200, channel_catalog_data())
             return
@@ -2049,13 +1946,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"ok": True, "path": result})
             else:
                 self.send_text(500, result)
-            return
-        if path == "/api/mirror_update":
-            ok, error = start_mirror_update()
-            if ok:
-                self.send_json(200, {"ok": True})
-            else:
-                self.send_text(409, error)
             return
         if path == "/api/uninstall":
             try:
