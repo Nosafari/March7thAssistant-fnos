@@ -29,6 +29,7 @@ import sys
 import tarfile
 import threading
 import time
+import urllib.error
 import urllib.request
 import zipfile
 from collections import deque
@@ -466,6 +467,49 @@ def py_exe():
 ARM64_BROWSER_VERSIONS = ("158.0.8127.107", "153.0.8001.0")
 
 
+def fetch_file(url, target, timeout=120):
+    existing = target.stat().st_size if target.exists() else 0
+    headers = {"User-Agent": "m7a-fnos"}
+    if existing:
+        headers["Range"] = "bytes=%d-" % existing
+    request = urllib.request.Request(url, headers=headers)
+    try:
+        response = urllib.request.urlopen(request, timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 416:
+            return
+        raise
+    with response:
+        status = getattr(response, "status", 200)
+        total = 0
+        content_range = response.headers.get("Content-Range")
+        if content_range and "/" in content_range:
+            try:
+                total = int(content_range.rsplit("/", 1)[1])
+            except ValueError:
+                total = 0
+        elif response.headers.get("Content-Length"):
+            total = existing + int(response.headers["Content-Length"])
+        mode = "ab" if existing and status == 206 else "wb"
+        if mode == "wb":
+            existing = 0
+        done = existing
+        last_report = done
+        step = max(total // 10, 1024 * 1024) if total else 1024 * 1024
+        with target.open(mode) as out:
+            while True:
+                chunk = response.read(1024 * 256)
+                if not chunk:
+                    break
+                out.write(chunk)
+                done += len(chunk)
+                if done - last_report >= step:
+                    last_report = done
+                    append_log("[install] arm64 下载 %d%% (%d/%d)" % (done * 100 // total, done, total) if total else "[install] arm64 下载 %d MB" % (done // 1024 // 1024))
+    if total and target.stat().st_size != total:
+        raise RuntimeError("下载大小不匹配: %d/%d" % (target.stat().st_size, total))
+
+
 def download_arm64_browser():
     target = DATA / "browser_arm64"
     shutil.rmtree(target, ignore_errors=True)
@@ -480,8 +524,7 @@ def download_arm64_browser():
                 for name in ("chrome-linux-arm64.zip", "chromedriver-linux-arm64.zip"):
                     archive = target / name
                     append_log("[install] arm64 下载 %s" % (base + name))
-                    with urllib.request.urlopen(base + name, timeout=120) as response, archive.open("wb") as out:
-                        shutil.copyfileobj(response, out)
+                    fetch_file(base + name, archive)
                     with zipfile.ZipFile(archive) as zf:
                         zf.extractall(target)
                     archive.unlink(missing_ok=True)
