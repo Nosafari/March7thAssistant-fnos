@@ -1,5 +1,5 @@
 appname               = m7a
-version               = 1.0.54
+version               = 1.0.55
 display_name          = 三月七小助手
 desc                  = 原生运行的三月七小助手控制台：安装后自动装好源码、运行时和浏览器，任务、定时、配置、队伍都在一个页面里。
 source                = thirdparty
@@ -12,4 +12,4 @@ desktop_applaunchname = m7a.Application
 service_port          = 8088
 checkport             = true
 ctl_stop              = true
-changelog             = 1.0.54：arm64 优先下载 Chrome for Testing 153/158 内置浏览器，失败回退系统 chromium。
+changelog             = 1.0.55：恢复监听 0.0.0.0 保证飞牛桌面入口可用，靠首启强制设密码；arm64 浏览器下载改 npmmirror 镜像并加超时。

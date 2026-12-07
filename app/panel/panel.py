@@ -40,7 +40,7 @@ APP_DEST = Path(os.environ.get("M7A_APP_DEST", Path(__file__).resolve().parent.p
 DATA = Path(os.environ.get("M7A_DATA_DIR", "/var/apps/m7a/var"))
 PANEL_DIR = Path(__file__).resolve().parent
 PORT = int(os.environ.get("M7A_PANEL_PORT", "8088"))
-BIND = os.environ.get("M7A_BIND", "127.0.0.1")
+BIND = os.environ.get("M7A_BIND", "0.0.0.0")
 PASSWORD = os.environ.get("M7A_PANEL_PASSWORD", "")
 USERNAME = os.environ.get("M7A_PANEL_USER", "m7a")
 MIRROR = os.environ.get("M7A_MIRROR", "cn")
@@ -445,30 +445,34 @@ def download_arm64_browser():
     target.mkdir(parents=True, exist_ok=True)
     last_error = None
     for version in ARM64_BROWSER_VERSIONS:
-        try:
-            base = "https://storage.googleapis.com/chrome-for-testing-public/%s/linux-arm64/" % version
-            for name in ("chrome-linux-arm64.zip", "chromedriver-linux-arm64.zip"):
-                archive = target / name
-                append_log("[install] arm64 下载 %s/%s" % (version, name))
-                urllib.request.urlretrieve(base + name, archive)
-                with zipfile.ZipFile(archive) as zf:
-                    zf.extractall(target)
-                archive.unlink(missing_ok=True)
-            browser = target / "chrome-linux-arm64" / "chrome"
-            driver = target / "chromedriver-linux-arm64" / "chromedriver"
-            if not browser.is_file() or not driver.is_file():
-                raise RuntimeError("解压后找不到 chrome/chromedriver")
-            browser.chmod(0o755)
-            driver.chmod(0o755)
-            write_json(DATA / "browser_env.json", {
-                "MARCH7TH_BROWSER_PATH": str(browser),
-                "MARCH7TH_DRIVER_PATH": str(driver),
-            })
-            append_log("[install] arm64 内置浏览器就绪: %s" % version)
-            return
-        except Exception as exc:
-            last_error = exc
-            continue
+        for base in (
+            "https://registry.npmmirror.com/-/binary/chrome-for-testing/%s/linux-arm64/" % version,
+            "https://storage.googleapis.com/chrome-for-testing-public/%s/linux-arm64/" % version,
+        ):
+            try:
+                for name in ("chrome-linux-arm64.zip", "chromedriver-linux-arm64.zip"):
+                    archive = target / name
+                    append_log("[install] arm64 下载 %s" % (base + name))
+                    with urllib.request.urlopen(base + name, timeout=120) as response, archive.open("wb") as out:
+                        shutil.copyfileobj(response, out)
+                    with zipfile.ZipFile(archive) as zf:
+                        zf.extractall(target)
+                    archive.unlink(missing_ok=True)
+                browser = target / "chrome-linux-arm64" / "chrome"
+                driver = target / "chromedriver-linux-arm64" / "chromedriver"
+                if not browser.is_file() or not driver.is_file():
+                    raise RuntimeError("解压后找不到 chrome/chromedriver")
+                browser.chmod(0o755)
+                driver.chmod(0o755)
+                write_json(DATA / "browser_env.json", {
+                    "MARCH7TH_BROWSER_PATH": str(browser),
+                    "MARCH7TH_DRIVER_PATH": str(driver),
+                })
+                append_log("[install] arm64 内置浏览器就绪: %s" % version)
+                return
+            except Exception as exc:
+                last_error = exc
+                continue
     raise RuntimeError("arm64 内置浏览器下载失败: %s" % last_error)
 
 
