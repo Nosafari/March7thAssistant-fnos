@@ -1849,7 +1849,7 @@ function loadSettings() {
 function applyTheme(mode) {
   const dark = mode === 'dark' || mode === 'evernight' || (mode === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.body.classList.toggle('dark', dark);
-  $('theme').textContent = dark ? '切换浅色' : '切换深色';
+  $('theme').textContent = dark ? '三月' : '长夜';
   localStorage.setItem('m7a_theme', dark ? 'dark' : 'light');
 }
 

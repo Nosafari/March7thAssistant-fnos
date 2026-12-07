@@ -1,5 +1,5 @@
 appname               = m7a
-version               = 1.0.60
+version               = 1.0.61
 display_name          = 三月七小助手
 desc                  = 原生运行的三月七小助手控制台：安装后自动装好源码、运行时和浏览器，任务、定时、配置、队伍都在一个页面里。
 source                = thirdparty
@@ -12,4 +12,4 @@ desktop_applaunchname = m7a.Application
 service_port          = 8088
 checkport             = true
 ctl_stop              = true
-changelog             = 1.0.60：修复 cmd/main start 误判 $PYTHON 导致启动即退出、应用被飞牛自动禁用；cmd/main start 不再依赖 venv。
+changelog             = 1.0.61：修复主题按钮仍显示「切换浅色/切换深色」的问题，浅色叫三月、深色叫长夜。
