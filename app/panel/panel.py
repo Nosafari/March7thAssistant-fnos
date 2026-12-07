@@ -1621,6 +1621,42 @@ def weekly_status(text):
     return {"done": done, "total": len(active), "week_start": start}
 
 
+def uninstall_all(dry_run=True):
+    names = ["src", "python", "browser", "ocr", "logs", "config.yaml", "accounts",
+             "update", "schema.json", "install_state.json", "task_state.json",
+             "schedule_state.json", "schedule.json", "panel.log", "scheduler.log"]
+    targets = []
+    for name in names:
+        path = DATA / name
+        if path.exists() or path.is_symlink():
+            targets.append(path)
+    targets.extend(DATA.glob("backup-*"))
+    targets.extend(DATA.glob("config.yaml.bak*"))
+    if dry_run:
+        return {"ok": True, "dry_run": True, "items": [str(path) for path in targets]}
+    try:
+        stop_task()
+    except Exception:
+        pass
+    try:
+        result = subprocess.run(["crontab", "-l"], capture_output=True, text=True, timeout=10)
+        lines = [line for line in (result.stdout or "").splitlines() if "panel/scheduler.py" not in line]
+        subprocess.run(["crontab", "-"], input="\n".join(lines) + "\n", text=True, timeout=10)
+    except Exception:
+        pass
+    removed = []
+    for path in targets:
+        try:
+            if path.is_dir() and not path.is_symlink():
+                shutil.rmtree(path, ignore_errors=True)
+            else:
+                path.unlink(missing_ok=True)
+            removed.append(str(path))
+        except Exception:
+            continue
+    return {"ok": True, "removed": removed}
+
+
 def channel_catalog_data():
     text = read_config_text()
     added = get_value(text, "notification_added_channels", "channels") or []
@@ -2020,6 +2056,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"ok": True})
             else:
                 self.send_text(409, error)
+            return
+        if path == "/api/uninstall":
+            try:
+                payload = json.loads(body or "{}")
+            except Exception:
+                payload = {}
+            self.send_json(200, uninstall_all(dry_run=bool(payload.get("dry_run"))))
             return
         if path == "/api/upload/banner":
             try:

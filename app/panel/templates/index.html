@@ -711,12 +711,20 @@ function selectStaticSetting(id, name) {
     const dir = (STATUS && STATUS.data_dir) || '—';
     el.innerHTML = '<div class="page-head"><h2>数据与备份</h2><p>数据目录、备份和导出。</p></div>'
       + '<div class="setting-card"><div class="setting-info"><div class="setting-title">数据目录</div><div class="setting-desc">' + dir + '</div></div></div>'
-      + '<div class="row"><button class="btn" id="backup-btn">备份数据</button><span class="msg" id="backup-msg"></span></div>';
+      + '<div class="row"><button class="btn" id="backup-btn">备份数据</button><span class="msg" id="backup-msg"></span></div>'
+      + '<div class="setting-card" style="margin-top:12px"><div class="setting-info"><div class="setting-title">卸载全部资源</div><div class="setting-desc">停止任务和定时，删除源码、运行时、浏览器、OCR、配置和账号。飞牛应用本体仍需在应用中心卸载。</div></div><button class="btn" id="uninstall-btn" style="border-color:#c42b1c;color:#c42b1c">卸载</button></div>';
     $('backup-btn').onclick = async () => {
       $('backup-msg').textContent = '备份中…';
       const r = await api('/api/backup', {method:'POST'});
       const d = await r.json().catch(() => ({}));
       $('backup-msg').textContent = r.ok ? ('已备份到 ' + (d.path || '')) : '备份失败';
+    };
+    $('uninstall-btn').onclick = async () => {
+      if (!await askConfirm('卸载全部资源', '将停止任务和定时，并删除源码、运行时、浏览器、OCR、配置和账号。此操作不可恢复。')) return;
+      $('backup-msg').textContent = '正在清理…';
+      const r = await api('/api/uninstall', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({dry_run:false})});
+      const d = await r.json().catch(() => ({}));
+      $('backup-msg').textContent = r.ok ? ('已清理 ' + (d.removed || []).length + ' 项，请到应用中心卸载应用') : '卸载失败';
     };
   } else {
     const ver = (STATUS && STATUS.panel_version) || '—';
