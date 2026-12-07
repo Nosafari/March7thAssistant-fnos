@@ -211,12 +211,18 @@ pre{margin:0;padding:12px;border-radius:8px;background:#f7f2f6;border:1px solid 
 .schedrow{display:grid;grid-template-columns:66px 66px 1fr 62px 34px;gap:8px;margin-bottom:8px;align-items:center}
 .schedrow input,.schedrow select{padding:7px 8px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:12px}
 .themebtn{margin-left:auto;font-size:11px;padding:5px 11px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.9);color:var(--pink-ink);cursor:pointer;transition:background .15s}
-body.dark{background:#121016}
+body.dark{
+  --bg:#121016; --card:#221b28; --line:#3a3144; --text:#f2edf5; --muted:#a99aab;
+  --pink:#f5a3c7; --pink-ink:#f5a3c7; --pink-tint:rgba(245,163,199,.12);
+  --green:#8fbf8f; --violet:#b9a3e3; --warn:#e0b36a; --err:#ff8a7a;
+  background:#121016;
+}
 body.dark .window{background:#1a1620;box-shadow:0 18px 60px rgba(0,0,0,.5)}
 body.dark .titlebar{background:rgba(30,24,34,.9);border-color:#332b3a}
 body.dark .side{background:rgba(31,25,38,.9);border-color:#332b3a}
 body.dark .account,body.dark .metric,body.dark .panel,body.dark .qbtn,body.dark .step,body.dark .taskbtn{background:rgba(40,33,49,.9);border-color:#3a3144}
 body.dark .nav{color:#c9bfcf}
+body.dark .nav svg{stroke:#a99aab}
 body.dark .nav.active{background:rgba(245,163,199,.1);color:#f5a3c7;box-shadow:inset 3px 0 0 #f5a3c7}
 body.dark .welcome{background:linear-gradient(100deg,#3a2233,#2a2033 55%,#202436);border-color:#4a2f45}
 body.dark .welcome h1{color:#f7edf4}
@@ -225,6 +231,36 @@ body.dark pre,body.dark .jsonarea{background:#17131b;color:#d9d1dc;border-color:
 body.dark .panel h2,body.dark .taskbtn{color:#e7dce5}
 body.dark .themebtn{background:#2a2231;color:#f5a3c7;border-color:#3a3144}
 body.dark label.field input,body.dark label.field select,body.dark .schedrow input,body.dark .schedrow select,body.dark .teammember input{background:#2a2231;color:#f2edf5;border-color:#3a3144}
+body.dark .btn{color:#1a1620}
+body.dark .qbtn{color:#e7dce5}
+body.dark .metric .bar{background:#332b3a}
+body.dark .c4 .value{color:#c9bfcf}
+body.dark .security-banner{background:#3a2f1a;border-color:#6b5520;color:#e8c97a}
+body.dark select.ctl,body.dark input.ctl,body.dark textarea.ctl{background:#2a2231;color:#f2edf5;border-color:#3a3144}
+body.dark .modal{background:#221b28;border-color:#3a3144}
+body.dark .modal-body{color:#b6a7b4}
+body.dark .toast{background:rgba(40,33,49,.96)}
+body.dark .page-head p,body.dark .setting-desc,body.dark .msg{color:#a99aab}
+body.dark .badge{background:#2a2231;color:#e7dce5}
+body.dark .side-list{background:rgba(40,33,49,.55)}
+body.dark .task-item{color:#c9bfcf}
+body.dark .task-item:hover{background:rgba(245,163,199,.06)}
+body.dark .task-item.active{background:rgba(245,163,199,.12);color:#f5a3c7}
+body.dark .welcome .tag{background:rgba(40,33,49,.75);color:#f5a3c7}
+body.dark .btn.ghost{background:rgba(245,163,199,.08);color:#f5a3c7;border-color:#4a2f45}
+body.dark .mascot-bubble{background:#2a2231;border-color:#4a2f45;color:#e7dce5}
+body.dark .mascot-bubble:after{background:#2a2231;border-color:#4a2f45}
+body.dark .mico{background:#2a2231}
+body.dark .c4 .mico svg{stroke:#a99aab}
+body.dark .setting-card:hover{background:rgba(245,163,199,.05);border-color:#4a2f45}
+body.dark .taskbtn:hover{background:rgba(245,163,199,.06)}
+body.dark .plan-row:hover{background:rgba(245,163,199,.05)}
+body.dark .pill.done{background:rgba(143,191,143,.14);color:#8fbf8f}
+body.dark .pill.do{background:rgba(245,163,199,.12);color:#f5a3c7}
+body.dark .pill.err{background:rgba(255,138,122,.12);color:#ff8a7a}
+body.dark .badge.ok{background:rgba(143,191,143,.14);color:#8fbf8f}
+body.dark .badge.warn{background:rgba(224,179,106,.14);color:#e0b36a}
+body.dark .badge.err{background:rgba(255,138,122,.12);color:#ff8a7a}
 @media(max-width:820px){body{overflow:auto}.window{min-height:100vh}.cols{grid-template-columns:1fr}.metrics{grid-template-columns:1fr}.welcome .mascot{height:148px;width:140px;right:12px}.body{display:block}.side{width:auto;max-height:none;border-right:0;border-bottom:1px solid var(--line)}.side-bottom{display:none}.main{overflow:visible}}
 </style>
 </head>
@@ -1023,7 +1059,7 @@ function toast(text, err) {
 
 async function saveField(key, value) {
   const r = await api('/api/values', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({values:{[key]:value}})});
-  if (r.ok) { VALUES[key] = value; applyVisibility(); renderTaskListToggles(); toast('已保存'); }
+  if (r.ok) { VALUES[key] = value; applyVisibility(); renderTaskListToggles(); if (key === 'ui_theme') applyTheme(value); toast('已保存'); }
   else toast('保存失败：' + await r.text(), true);
 }
 
@@ -1779,12 +1815,15 @@ function loadSettings() {
   });
 }
 
-$('theme').onclick = () => {
-  document.body.classList.toggle('dark');
-  localStorage.setItem('m7a_theme', document.body.classList.contains('dark') ? 'dark' : 'light');
-  $('theme').textContent = document.body.classList.contains('dark') ? '切换浅色' : '切换长夜';
-};
-if (localStorage.getItem('m7a_theme') === 'dark') { document.body.classList.add('dark'); $('theme').textContent = '切换浅色'; }
+function applyTheme(mode) {
+  const dark = mode === 'dark' || mode === 'evernight' || (mode === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.body.classList.toggle('dark', dark);
+  $('theme').textContent = dark ? '切换浅色' : '切换深色';
+  localStorage.setItem('m7a_theme', dark ? 'dark' : 'light');
+}
+
+$('theme').onclick = () => applyTheme(document.body.classList.contains('dark') ? 'light' : 'dark');
+applyTheme(localStorage.getItem('m7a_theme') || 'light');
 
 document.querySelectorAll('.sub-toggle').forEach((t) => {
   t.onclick = () => {

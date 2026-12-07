@@ -1,5 +1,5 @@
 appname               = m7a
-version               = 1.0.55
+version               = 1.0.56
 display_name          = 三月七小助手
 desc                  = 原生运行的三月七小助手控制台：安装后自动装好源码、运行时和浏览器，任务、定时、配置、队伍都在一个页面里。
 source                = thirdparty
@@ -12,4 +12,4 @@ desktop_applaunchname = m7a.Application
 service_port          = 8088
 checkport             = true
 ctl_stop              = true
-changelog             = 1.0.55：恢复监听 0.0.0.0 保证飞牛桌面入口可用，靠首启强制设密码；arm64 浏览器下载改 npmmirror 镜像并加超时。
+changelog             = 1.0.56：补全深色模式，覆盖侧栏列表、任务项、按钮、气泡、开关、状态 pill 和设置卡 hover。
