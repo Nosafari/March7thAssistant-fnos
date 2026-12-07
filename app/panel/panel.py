@@ -16,6 +16,7 @@ import hashlib
 import hmac
 import json
 import os
+import platform
 import re
 import shutil
 import signal
@@ -435,6 +436,14 @@ def py_exe():
 
 
 def step_browser():
+    if platform.machine().lower() in ("aarch64", "arm64"):
+        browser = os.environ.get("MARCH7TH_BROWSER_PATH") or shutil.which("chromium") or shutil.which("chromium-browser")
+        driver = os.environ.get("MARCH7TH_DRIVER_PATH") or shutil.which("chromedriver") or shutil.which("chromium-driver")
+        if browser and driver:
+            write_json(DATA / "browser_env.json", {"MARCH7TH_BROWSER_PATH": browser, "MARCH7TH_DRIVER_PATH": driver})
+            append_log("[install] arm64 使用系统浏览器: %s / %s" % (browser, driver))
+            return
+        raise RuntimeError("arm64 暂不支持内置浏览器：请先安装 chromium 和 chromium-driver，或设置 MARCH7TH_BROWSER_PATH / MARCH7TH_DRIVER_PATH")
     env = build_env({"MARCH7TH_BROWSER_DOWNLOAD_USE_MIRROR": "true"})
     code = run_cmd([str(py_exe()), "build.py", "--task", "browser"], cwd=SRC, env=env)
     if code != 0:
@@ -641,6 +650,11 @@ def start_task(task_id):
         "TZ": os.environ.get("TZ", "Asia/Shanghai"),
     })
     env["PATH"] = str(VENV / "bin") + os.pathsep + env.get("PATH", "")
+    browser_env = read_json(DATA / "browser_env.json", {})
+    if isinstance(browser_env, dict):
+        for key, value in browser_env.items():
+            if value:
+                env[str(key)] = str(value)
     log_path = DATA / "task.log"
     handle = log_path.open("a", encoding="utf-8")
     handle.write("\n===== %s %s =====\n" % (now_text(), TASK_NAME[task_id]))
@@ -1794,6 +1808,7 @@ class Handler(BaseHTTPRequestHandler):
                 "password_set": bool(current_password()),
                 "auth_enabled": bool(current_password()),
                 "panel_version": panel_version(),
+                "arch": platform.machine(),
                 "source_version": (latest_run() or {}).get("version") or state.get("source_version") or "",
             })
             return

@@ -2,8 +2,14 @@
 
 DATA="${TRIM_PKGVAR:-/vol1/@appdata/m7a}"
 APPDEST="${TRIM_APPDEST:-/vol1/@appcenter/m7a}"
-PYTHON="$DATA/python/cpython-3.12-linux-x86_64-gnu/bin/python3.12"
 SCHEDULER="$APPDEST/panel/scheduler.py"
+PYTHON="$DATA/src/.venv/bin/python"
+
+if [ ! -x "$PYTHON" ]; then
+    for candidate in "$DATA"/python/*/bin/python3.12; do
+        [ -x "$candidate" ] && PYTHON="$candidate" && break
+    done
+fi
 
 pkill -f "panel/panel.py" 2>/dev/null || true
 sleep 1

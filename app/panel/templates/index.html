@@ -1230,6 +1230,10 @@ function renderInstall(s) {
     tag.textContent = running ? '安装中' : (inst.status === 'failed' ? '安装失败' : '待安装');
     title.textContent = running ? '正在把环境装好' : (inst.status === 'failed' ? '安装中断了，可以重试' : '还差一步就能开始');
     sub.textContent = running ? '源码、运行时、浏览器和 OCR 会依次装好' : (inst.error || '源码、运行时和浏览器都可以在这里装好');
+    const arch = String(s.arch || '').toLowerCase();
+    if (arch.includes('aarch64') || arch.includes('arm64')) {
+      sub.textContent = '当前为 arm64：内置浏览器不可用，安装前请先装 chromium 和 chromium-driver';
+    }
     btn.textContent = running ? '安装中…' : (inst.status === 'failed' ? '重试安装' : '安装资源');
     btn.disabled = running;
   } else {

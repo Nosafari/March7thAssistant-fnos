@@ -7,13 +7,23 @@ PANEL="$TRIM_APPDEST/panel/panel.py"
 
 mkdir -p "$DATA"
 
-PYTHON="$DATA/python/cpython-3.12-linux-x86_64-gnu/bin/python3.12"
 SCHEDULER="$TRIM_APPDEST/panel/scheduler.py"
 
+resolve_python() {
+    for candidate in "$DATA/src/.venv/bin/python" "$DATA"/python/*/bin/python3.12; do
+        [ -x "$candidate" ] && { printf '%s\n' "$candidate"; return 0; }
+    done
+    return 1
+}
+
 install_cron() {
-    if [ ! -x "$PYTHON" ] || [ ! -f "$SCHEDULER" ]; then
+    if [ ! -f "$SCHEDULER" ]; then
         return 0
     fi
+    PYTHON="$(resolve_python)" || {
+        printf '%s scheduler: python interpreter not found\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$DATA/scheduler.log"
+        return 0
+    }
     LINE="* * * * * $PYTHON $SCHEDULER >> $DATA/scheduler.log 2>&1"
     ( crontab -l 2>/dev/null | grep -v "panel/scheduler.py"; echo "$LINE" ) | crontab - 2>/dev/null || true
 }
