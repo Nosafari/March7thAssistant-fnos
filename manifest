@@ -1,7 +1,7 @@
 appname               = com.m7a.fnos
 version               = 1.0.62
 display_name          = 三月七小助手
-desc                  = 在飞牛 fnOS 上自动完成《崩坏：星穹铁道》的日常、周常和清体力。云游戏 + 无头浏览器运行，不需要本地游戏客户端，支持定时、账号、日志和实时画面。
+desc                  = 三月七小助手的飞牛 NAS 版。在 fnOS 上自动完成《崩坏：星穹铁道》的日常、周常和清体力，游戏在云端运行，不需要本地游戏客户端。<br>1、日常、周常、清体力、领取奖励；<br>2、定时任务，面板停止后仍能触发；<br>3、云游戏实时画面、运行日志和执行步骤；<br>4、账号扫码登录、预登录和存档切换；<br>5、支持 x86_64 和 arm64。<br>项目主页：<a href="https://github.com/Nosafari/March7thAssistant-fnos" target="_blank">github.com/Nosafari/March7thAssistant-fnos</a>
 source                = thirdparty
 platform              = all
 maintainer            = community build
