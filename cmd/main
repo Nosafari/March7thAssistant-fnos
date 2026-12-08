@@ -6,6 +6,10 @@ LOG="$DATA/panel.log"
 PANEL="$TRIM_APPDEST/panel/panel.py"
 
 mkdir -p "$DATA"
+OLD_DATA="/vol1/@appdata/m7a"
+if [ "$DATA" != "$OLD_DATA" ] && [ -d "$OLD_DATA" ] && [ ! -f "$DATA/config.yaml" ]; then
+    cp -a "$OLD_DATA/." "$DATA/" 2>/dev/null || true
+fi
 
 SCHEDULER="$TRIM_APPDEST/panel/scheduler.py"
 

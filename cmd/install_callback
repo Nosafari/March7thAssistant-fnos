@@ -1,7 +1,12 @@
 #!/bin/bash
 
-DATA="${TRIM_PKGVAR:-/vol1/@appdata/m7a}"
-APPDEST="${TRIM_APPDEST:-/vol1/@appcenter/m7a}"
+DATA="${TRIM_PKGVAR:-/vol1/@appdata/com.m7a.fnos}"
+APPDEST="${TRIM_APPDEST:-/vol1/@appcenter/com.m7a.fnos}"
+OLD_DATA="/vol1/@appdata/m7a"
+if [ "$DATA" != "$OLD_DATA" ] && [ -d "$OLD_DATA" ] && [ ! -f "$DATA/config.yaml" ]; then
+    mkdir -p "$DATA"
+    cp -a "$OLD_DATA/." "$DATA/" 2>/dev/null || true
+fi
 SCHEDULER="$APPDEST/panel/scheduler.py"
 PYTHON="$DATA/src/.venv/bin/python"
 
