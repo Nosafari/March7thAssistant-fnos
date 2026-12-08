@@ -1,7 +1,7 @@
 appname               = com.m7a.fnos
 version               = 1.0.62
 display_name          = 三月七小助手
-desc                  = 三月七小助手的飞牛 fnOS 面板：云游戏 + 无头浏览器，任务、定时、设置、日志一体化。
+desc                  = 飞牛应用中心首发版本：云游戏 + 无头浏览器，任务、定时、设置、日志一体化，支持 x86_64 和 arm64。
 source                = thirdparty
 platform              = all
 maintainer            = community build
@@ -12,4 +12,4 @@ desktop_applaunchname = com.m7a.fnos.Application
 service_port          = 8088
 checkport             = true
 ctl_stop              = true
-changelog             = 1.0.62：包名统一为 com.m7a.fnos 并使用开发者证书签名；关于页增加项目和上游链接；应用商店描述更新。
+changelog             = 上线飞牛应用中心首发版本：总览、任务、运行、定时、账号、设置、日志，支持 x86_64 和 arm64。
