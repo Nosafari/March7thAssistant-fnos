@@ -12,4 +12,4 @@ desktop_applaunchname = com.m7a.fnos.Application
 service_port          = 8088
 checkport             = true
 ctl_stop              = true
-changelog             = 首个版本：日常、周常、清体力、定时、账号、日志和云游戏实时画面，支持 x86_64 和 arm64。
+changelog             = 首个版本。
