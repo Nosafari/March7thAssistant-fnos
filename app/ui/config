@@ -4,8 +4,8 @@
             "title": "三月七小助手",
             "icon": "images/icon_{0}.png",
             "type": "iframe",
-            "protocol": "http",
-            "port": "8088",
+            "protocol": "",
+            "port": "${wizard_panel_port}",
             "url": "/",
             "allUsers": true
         }

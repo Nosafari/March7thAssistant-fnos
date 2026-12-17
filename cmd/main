@@ -6,12 +6,71 @@ LOG="$DATA/panel.log"
 PANEL="$TRIM_APPDEST/panel/panel.py"
 
 mkdir -p "$DATA"
-OLD_DATA="/vol1/@appdata/m7a"
-if [ "$DATA" != "$OLD_DATA" ] && [ -d "$OLD_DATA" ] && [ ! -f "$DATA/config.yaml" ]; then
-    cp -a "$OLD_DATA/." "$DATA/" 2>/dev/null || true
-fi
+# Migration runs only during installation. Never restore stale data at startup.
+unset wizard_panel_password
 
 SCHEDULER="$TRIM_APPDEST/panel/scheduler.py"
+NETLISTEN="$TRIM_APPDEST/panel/netlisten.py"
+
+valid_port() {
+    case "$1" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    [ "$1" -ge 1024 ] 2>/dev/null && [ "$1" -le 65535 ] 2>/dev/null
+}
+
+resolve_panel_port() {
+    port=""
+    for candidate in "${wizard_panel_port:-}" "${M7A_PANEL_PORT:-}"; do
+        if valid_port "$candidate"; then
+            port="$candidate"
+            break
+        fi
+    done
+    if [ -z "$port" ] && [ -f "$DATA/panel_port" ]; then
+        candidate="$(head -n 1 "$DATA/panel_port" 2>/dev/null | tr -d '[:space:]')"
+        if valid_port "$candidate"; then
+            port="$candidate"
+        fi
+    fi
+    if [ -z "$port" ] && valid_port "${TRIM_SERVICE_PORT:-}"; then
+        port="$TRIM_SERVICE_PORT"
+    fi
+    [ -n "$port" ] || port=8088
+    printf '%s\n' "$port"
+}
+
+panel_port_busy() {
+    port="$1"
+    if command -v python3 >/dev/null 2>&1 && [ -f "$NETLISTEN" ]; then
+        python3 "$NETLISTEN" check-port "$port" >/dev/null 2>&1
+        case $? in
+            0) return 1 ;;
+            2) return 0 ;;
+        esac
+    fi
+    if command -v ss >/dev/null 2>&1; then
+        ss -H -ltn "sport = :$port" 2>/dev/null | grep -q . && return 0
+    elif command -v netstat >/dev/null 2>&1; then
+        netstat -ltn 2>/dev/null | grep -q ":$port " && return 0
+    fi
+    return 1
+}
+
+wait_panel_ready() {
+    port="$1"
+    i=0
+    while [ "$i" -lt 15 ]; do
+        if command -v python3 >/dev/null 2>&1 && [ -f "$NETLISTEN" ]; then
+            python3 "$NETLISTEN" probe "$port" >/dev/null 2>&1 && return 0
+        else
+            curl -fsS --max-time 1 "http://127.0.0.1:$port/healthz" >/dev/null 2>&1 && return 0
+        fi
+        sleep 0.5
+        i=$((i + 1))
+    done
+    return 1
+}
 
 resolve_python() {
     for candidate in "$DATA/src/.venv/bin/python" "$DATA"/python/*/bin/python3.12; do
@@ -50,29 +109,43 @@ start)
         install_cron
         exit 0
     fi
-    pkill -f "panel/panel.py" 2>/dev/null || true
-    sleep 1
+    # Never terminate unrelated processes when the selected port is occupied.
+    PANEL_PORT="$(resolve_panel_port)"
+    printf '%s\n' "$PANEL_PORT" > "$DATA/panel_port" 2>/dev/null || true
+    if panel_port_busy "$PANEL_PORT"; then
+        printf '启动失败：面板端口 %s 已被占用，请在应用设置中更换端口或释放该端口后重试。\n' "$PANEL_PORT" > "$TRIM_TEMP_LOGFILE"
+        exit 1
+    fi
     install_cron
     cd "$TRIM_APPDEST" || exit 1
     export M7A_APP_DEST="$TRIM_APPDEST"
     export M7A_DATA_DIR="$DATA"
-    export M7A_PANEL_PORT=8088
+    export M7A_PANEL_PORT="$PANEL_PORT"
     if [ -f "$DATA/network.json" ]; then
         ALLOW_LAN="$(python3 -c 'import json,sys;print(str(json.load(open(sys.argv[1])).get("allow_lan", True)).lower())' "$DATA/network.json" 2>/dev/null || echo true)"
     else
         ALLOW_LAN=true
     fi
     if [ "$ALLOW_LAN" = "false" ]; then
-        export M7A_BIND=127.0.0.1
+        export M7A_BIND=loopback
     else
-        export M7A_BIND=0.0.0.0
+        export M7A_BIND=dual
     fi
     export M7A_SHARE_DIR="${TRIM_DATA_SHARE_PATHS:-}"
     export M7A_PANEL_PATH="$PANEL"
     export M7A_PANEL_LOG="$LOG"
     setsid bash -c 'while true; do python3 "$M7A_PANEL_PATH" >> "$M7A_PANEL_LOG" 2>&1; sleep 5; done' >/dev/null 2>&1 &
     echo $! > "$PIDFILE" 2>/dev/null || true
-    sleep 1
+    if ! wait_panel_ready "$PANEL_PORT"; then
+        printf '启动失败：面板未能在端口 %s 上就绪，请查看 %s。\n' "$PANEL_PORT" "$LOG" > "$TRIM_TEMP_LOGFILE"
+        if is_running; then
+            kill -- -"$(cat "$PIDFILE")" 2>/dev/null
+            sleep 1
+            kill -9 -- -"$(cat "$PIDFILE")" 2>/dev/null
+        fi
+        rm -f "$PIDFILE"
+        exit 1
+    fi
     exit 0
     ;;
 stop)

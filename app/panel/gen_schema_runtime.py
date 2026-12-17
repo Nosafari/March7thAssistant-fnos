@@ -9,8 +9,9 @@ from pathlib import Path
 
 import yaml
 
-SRC = Path(os.environ.get("M7A_SRC", "/vol1/@appdata/m7a/src"))
-OUT = Path(os.environ.get("M7A_SCHEMA_OUT", "/vol1/@appdata/m7a/schema.json"))
+BASE = Path(os.environ.get('M7A_DATA_DIR', '/var/apps/com.m7a.fnos/var'))
+SRC = Path(os.environ.get('M7A_SRC', BASE / 'src'))
+OUT = Path(os.environ.get('M7A_SCHEMA_OUT', BASE / 'schema.json'))
 
 
 def _load_choices():

@@ -1,5 +1,10 @@
 dist/
 *.fpk
+*.key
+*.csr
+*.pfx
+*.p12
+developer.crt
 __pycache__/
 *.pyc
 .DS_Store

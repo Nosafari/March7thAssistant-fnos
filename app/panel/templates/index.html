@@ -261,7 +261,7 @@ body.dark .pill.err{background:rgba(255,138,122,.12);color:#ff8a7a}
 body.dark .badge.ok{background:rgba(143,191,143,.14);color:#8fbf8f}
 body.dark .badge.warn{background:rgba(224,179,106,.14);color:#e0b36a}
 body.dark .badge.err{background:rgba(255,138,122,.12);color:#ff8a7a}
-@media(max-width:820px){body{overflow:auto}.window{min-height:100vh}.cols{grid-template-columns:1fr}.metrics{grid-template-columns:1fr}.welcome .mascot{height:148px;width:140px;right:12px}.body{display:block}.side{width:auto;max-height:none;border-right:0;border-bottom:1px solid var(--line)}.side-bottom{display:none}.main{overflow:visible}}
+@media(max-width:820px){body{overflow:auto}.window{min-height:100vh}.cols{grid-template-columns:1fr}.metrics{grid-template-columns:1fr}.welcome .mascot{height:148px;width:140px;right:12px}.body{display:block}.side{width:auto;max-height:none;border-right:0;border-bottom:1px solid var(--line)}.side-bottom{display:block;margin-top:0}.main{overflow:visible;padding:12px}.schedrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 64px 34px;gap:6px}.schedrow select{min-width:0;width:100%}.schedrow select:nth-child(3){grid-row:2;grid-column:1/-1}.formgrid,.mode-grid{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -311,7 +311,7 @@ body.dark .badge.err{background:rgba(255,138,122,.12);color:#ff8a7a}
             <button class="btn" id="w-btn">安装资源</button>
           </div>
         </div>
-        <div class="security-banner" id="security-banner" hidden>面板未设访问密码，同一局域网内任何人都能打开并操作任务、账号和配置。<a id="security-open">去设置</a><a id="security-dismiss">暂不设置</a></div>
+
         <div class="panel" id="install-panel" style="margin-bottom:12px" hidden>
           <h2>安装进度 <span class="muted" id="install-state"></span></h2>
           <div class="steps" id="steps"></div>
@@ -366,12 +366,14 @@ body.dark .badge.err{background:rgba(255,138,122,.12);color:#ff8a7a}
 
       <section class="page" id="page-help" hidden>
         <div class="panel">
-          <div class="page-head"><h2>帮助</h2><p>使用教程、常见问题和更新日志。</p></div>
+          <div class="page-head"><h2>帮助</h2></div>
+          <p style="line-height:1.8;overflow-wrap:anywhere">本安装包为飞牛OS兼容适配前端，非官方社区移植版，以实现在飞牛OS上的快速部署和后台自动运行小助手。核心组件由【<a href="https://github.com/moesnow/March7thAssistant" target="_blank" rel="noopener" style="color:var(--pink-ink)">March7thAssistant</a>】维护，感谢March7thAssistant团队对开源项目的支持</p>
           <div class="taskgrid">
             <a class="taskbtn" href="https://m7a.top/docs/" target="_blank">使用教程<span class="task-desc">打开官方文档</span></a>
-            <a class="taskbtn" href="https://github.com/moesnow/March7thAssistant" target="_blank">项目主页<span class="task-desc">GitHub 仓库</span></a>
+            <a class="taskbtn" href="https://github.com/Nosafari/March7thAssistant-fnos/issues" target="_blank" rel="noopener">飞牛版反馈<span class="task-desc">联系移植作者</span></a>
             <a class="taskbtn" href="https://m7a.top/docs/FAQ" target="_blank">常见问题<span class="task-desc">FAQ</span></a>
           </div>
+          <p style="line-height:1.8;overflow-wrap:anywhere;margin-bottom:0">【<a href="https://github.com/Nosafari/March7thAssistant-fnos" target="_blank" rel="noopener" style="color:var(--pink-ink)">March7thAssistant-fnos</a>】遵循原项目GPL3.0协议开源，对于飞牛版前端的相关问题请联系本端作者，谢谢</p>
         </div>
       </section>
 
@@ -436,17 +438,17 @@ body.dark .badge.err{background:rgba(255,138,122,.12);color:#ff8a7a}
           <div class="row"><span class="msg" id="source-label"></span></div>
         </div>
         <div class="panel" style="margin-bottom:12px">
-          <h2>面板密码 <span class="muted">默认不设密码，留空新密码保存即关闭</span></h2>
+          <h2>面板密码 <span class="muted">修改后请重新登录</span></h2>
           <div class="formgrid">
             <label class="field">当前密码<input type="password" id="old-pass" autocomplete="current-password"></label>
-            <label class="field">新密码（留空关闭）<input type="password" id="new-pass" autocomplete="new-password"></label>
+            <label class="field">新密码（8 至 128 位）<input type="password" id="new-pass" autocomplete="new-password"></label>
           </div>
           <div class="row"><button class="btn" id="save-pass">保存密码</button><span class="msg" id="pass-msg"></span></div>
         </div>
         <div class="panel" style="margin-bottom:12px">
           <h2>维护</h2>
           <div class="switchrow"><div>更新源码<span class="sub">重新下载官方源码并同步依赖，配置和登录态保留</span></div><button class="btn ghost" id="update-src">更新</button></div>
-          <div class="switchrow"><div>面板版本<span class="sub" id="ver-note">—</span></div><span class="badge" id="ver-badge">3.1.0</span></div>
+          <div class="switchrow"><div>面板版本<span class="sub" id="ver-note">—</span></div><span class="badge" id="ver-badge">…</span></div>
         </div>
         <div class="panel">
           <h2>关于</h2>
@@ -461,15 +463,13 @@ body.dark .badge.err{background:rgba(255,138,122,.12);color:#ff8a7a}
 <script>
 const $ = (id) => document.getElementById(id);
 const TOKEN_KEY = 'm7a_token';
-const urlToken = new URLSearchParams(location.search).get('t');
-if (urlToken) { localStorage.setItem(TOKEN_KEY, urlToken); history.replaceState(null, '', location.pathname); }
-const TOKEN = localStorage.getItem(TOKEN_KEY) || '';
+localStorage.removeItem(TOKEN_KEY);
 function api(path, opts) {
   opts = opts || {};
-  opts.headers = Object.assign({}, opts.headers, TOKEN ? {'Authorization': 'Bearer ' + TOKEN} : {});
+  opts.credentials = 'same-origin';
   return fetch(path, opts).then((r) => { if (r.status === 401) location.href = '/login'; return r; });
 }
-const TASKS = [["main","完整运行"],["daily","每日实训"],["power","清体力"],["routine","日常"],["currencywars","货币战争"],["divergent","差分宇宙"],["fight","锄大地"],["universe","模拟宇宙"],["forgottenhall","混沌回忆"],["purefiction","虚构叙事"],["apocalyptic","末日幻影"],["character_export","角色面板导出"],["redemption","兑换码"],["notify","测试推送"]];
+const TASKS = __TASKS__;
 let STATUS = null, SCHEMA = {pages:[]}, VALUES = {}, scheduleData = [], currentPage = 'overview', mascotName = 'chibi_wave', INSTALLED = false, ACCOUNT = {};
 
 let currentPose = 'chibi_wave';
@@ -505,17 +505,21 @@ function mascotPlay() {
   setTimeout(() => setMascot(currentPose), 1800);
 }
 
+const isTaskPage = p => p.kind === 'task' || p.kind === 'special';
 function switchPage(name) {
   currentPage = name;
   document.querySelectorAll('.nav[data-page]').forEach((el) => el.classList.toggle('active', el.dataset.page === name));
   document.querySelectorAll('.page').forEach((el) => { el.hidden = el.id !== 'page-' + name; });
-  if (name === 'logs') loadLogs();
+  if (name === 'running') loadLogs();
   if (name === 'settings') loadSettings();
   if (name === 'schedule') loadSchedule();
   if (name === 'account') loadAccount();
   if (name === 'overview') loadAccount();
-  if (name === 'tasks') { const id = currentTask || ((SCHEMA.pages.find((p) => p.kind !== 'setting') || {}).id); if (id) selectTask(id); }
-  if (name === 'config') { const id = currentSetting || ((SCHEMA.pages.find((p) => p.kind === 'setting') || {}).id); if (id) selectSetting(id); }
+  if (name === 'tasks') { const id = currentTask || SCHEMA.pages.find(isTaskPage)?.id; if (id) selectTask(id); }
+  if (name === 'config') {
+    const items = [...document.querySelectorAll('#setting-menu .task-item')];
+    (items.find(item => item.dataset.page === currentSetting) || items[0])?.click();
+  }
   if (name === 'running') startRunningPoll(); else stopRunningPoll();
   if (name === 'workflow') loadWorkflows();
 }
@@ -540,7 +544,10 @@ function renderPageInto(page, el, opts) {
       + '<div class="mode-card disabled" data-mode="adb"><span class="dot"></span><h3>安卓设备</h3><p>ADB 连接，NAS 不支持</p></div>'
       + '</div>';
   } else {
-    html += '<div class="page-head"><h2>' + page.name + '</h2><p>' + (opts.desc || '') + '</p></div>';
+    const title = document.createElement('span'); title.textContent = page.name;
+    const section = page.kind === 'setting' ? '设置' : '任务';
+    html += '<div class="crumb">' + section + ' › ' + title.innerHTML + '</div>';
+    html += '<div class="page-head"><h2>' + title.innerHTML + '</h2><p>' + (opts.desc || '') + '</p></div>';
   }
   if (opts.actions) html += opts.actions;
   page.groups.forEach((g) => {
@@ -593,7 +600,7 @@ function selectTask(id) {
   document.querySelectorAll('#task-list .task-item').forEach((el) => el.classList.toggle('active', el.dataset.page === id));
   const taskId = TASK_FOR_PAGE[id];
   const enableKey = ENABLE_KEYS[id];
-  const step = ((RUN && RUN.steps) || []).find((s) => s.id === id);
+  const step = ((RUN && RUN.steps) || []).find((s) => s.id === (taskId || id));
   const enabled = enableKey ? !!VALUES[enableKey] : true;
   let badge = enabled ? '将执行' : '未开启';
   let badgeCls = enabled ? 'do' : '';
@@ -604,8 +611,8 @@ function selectTask(id) {
   const enableCard = enableKey
     ? '<div class="setting-card" style="margin-bottom:8px"><div class="setting-info"><div class="setting-title">加入完整运行</div></div><div class="setting-control"><div class="sw" data-key="' + enableKey + '" data-type="switch"></div></div></div>'
     : '';
-  const runBtn = taskId ? '<div class="row" style="margin-bottom:10px"><button class="btn" data-run="' + taskId + '">立即运行</button></div>' : '';
-  renderPageInto(page, $('task-detail'), {desc: TASK_DESC[id] || '', actions: statusRow + enableCard + runBtn, skipHeader: true});
+  const runBtn = taskId && TASKS.some(([key]) => key === taskId) ? '<button class="btn" style="margin-left:auto" data-run="' + taskId + '">立即运行</button>' : '';
+  renderPageInto(page, $('task-detail'), {desc: TASK_DESC[id] || '', actions: statusRow.replace('</div>', runBtn + '</div>') + enableCard, skipHeader: true});
   bindRunButtons();
   loadValues();
 }
@@ -615,7 +622,7 @@ function buildTaskList() {
   if (!box) return;
   box.innerHTML = '';
   const groups = new Map();
-  SCHEMA.pages.filter((p) => p.kind !== 'setting').forEach((p) => {
+  SCHEMA.pages.filter(isTaskPage).forEach((p) => {
     const g = p.task_group || '其他';
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push(p);
@@ -727,7 +734,9 @@ function buildSettingMenu() {
   const box = $('setting-menu');
   if (!box) return;
   box.innerHTML = '';
-  SCHEMA.pages.filter((p) => p.kind === 'setting').forEach((p) => {
+  const order = ['run_mode', 'game', 'after_run', 'notify', 'appearance', 'update', 'advanced'];
+  const rank = p => order.includes(p.id) ? order.indexOf(p.id) : order.length;
+  SCHEMA.pages.filter(p => p.kind === 'setting').sort((a,b) => rank(a) - rank(b)).forEach((p) => {
     const item = document.createElement('div');
     item.className = 'task-item'; item.dataset.page = p.id;
     item.innerHTML = '<span class="name">' + p.name + '</span>';
@@ -739,11 +748,12 @@ function buildSettingMenu() {
     item.className = 'task-item'; item.dataset.page = id;
     item.innerHTML = '<span class="name">' + name + '</span>';
     item.onclick = () => selectStaticSetting(id, name);
-    box.appendChild(item);
+    box.insertBefore(item, id === 'data' ? box.querySelector('[data-page="advanced"]') : null);
   });
 }
 
 function selectStaticSetting(id, name) {
+  currentSetting = id;
   document.querySelectorAll('#setting-menu .task-item').forEach((el) => el.classList.toggle('active', el.dataset.page === id));
   const el = $('setting-detail');
   if (id === 'data') {
@@ -762,7 +772,7 @@ function selectStaticSetting(id, name) {
       if (!await askConfirm('卸载全部资源', '将停止任务和定时，并删除源码、运行时、浏览器、OCR、配置和账号。')) return;
       if (!await askConfirm('再次确认', '此操作不可恢复。删除后将无法运行任务，需要重新安装资源。确定继续？')) return;
       $('backup-msg').textContent = '正在清理…';
-      const r = await api('/api/uninstall', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({dry_run:false})});
+      const r = await api('/api/uninstall', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({dry_run:false,confirm:'uninstall-resources'})});
       const d = await r.json().catch(() => ({}));
       $('backup-msg').textContent = r.ok ? ('已清理 ' + (d.removed || []).length + ' 项，请到应用中心卸载应用') : '卸载失败';
     };
@@ -770,7 +780,7 @@ function selectStaticSetting(id, name) {
     const ver = (STATUS && STATUS.panel_version) || '—';
     const src = (STATUS && STATUS.source_version) || '—';
     const srcTime = (STATUS && STATUS.install && STATUS.install.source_version) || '—';
-    el.innerHTML = '<div class="page-head"><h2>关于</h2><p>三月七小助手 · 飞牛NAS版</p></div>'
+    el.innerHTML = '<div class="page-head"><h2>关于</h2><p>飞牛OS · 非官方社区移植版，前端由 Nosafari 独立维护。<a href="https://github.com/Nosafari/March7thAssistant-fnos/issues" target="_blank" rel="noopener">反馈飞牛版问题</a></p></div>'
       + '<div class="setting-card"><div class="setting-info"><div class="setting-title">飞牛客户端版本</div><div class="setting-desc">' + ver + '</div></div></div>'
       + '<div class="setting-card"><div class="setting-info"><div class="setting-title">原版服务版本</div><div class="setting-desc">' + src + '</div></div></div>'
       + '<div class="setting-card"><div class="setting-info"><div class="setting-title">源码更新时间</div><div class="setting-desc">' + srcTime + '</div></div></div>'
@@ -956,8 +966,8 @@ async function loadSchema() {
   SCHEMA = await r.json();
   if (!INSTALLED) { updateNav(); return; }
   buildTaskList(); buildSettingMenu();
-  const firstTask = (SCHEMA.pages.find((p) => p.kind !== 'setting') || {}).id;
-  const firstSetting = (SCHEMA.pages.find((p) => p.kind === 'setting') || {}).id;
+  const firstTask = SCHEMA.pages.find(isTaskPage)?.id;
+  const firstSetting = document.querySelector('#setting-menu .task-item')?.dataset.page;
   if (firstTask) selectTask(firstTask);
   if (firstSetting) selectSetting(firstSetting);
   await loadValues();
@@ -1056,29 +1066,6 @@ function askConfirm(title, message) {
   });
 }
 
-let securityShown = false;
-function showSecurityModal() {
-  if (securityShown) return;
-  securityShown = true;
-  const mask = document.createElement('div');
-  mask.className = 'modal-mask';
-  mask.innerHTML = '<div class="modal"><div class="modal-title">设置访问密码</div><div class="modal-body">面板现在没有密码，同一局域网内的任何人都能打开并操作任务、账号和配置。<br><br><input id="sec-pass" type="password" placeholder="新密码（至少 4 位）" style="width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--text)"><div class="modal-actions"><button class="btn ghost" id="sec-skip">暂不设置</button><button class="btn" id="sec-save">设置密码</button></div></div>';
-  document.body.appendChild(mask);
-  const close = () => { mask.remove(); securityShown = false; };
-  mask.querySelector('#sec-save').onclick = async () => {
-    const pwd = mask.querySelector('#sec-pass').value;
-    if (pwd.length < 4) { toast('密码至少 4 位', true); return; }
-    const r = await api('/api/settings/password', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({old:'', new:pwd})});
-    if (r.ok) { toast('密码已设置'); close(); setTimeout(() => location.reload(), 600); }
-    else { toast(await r.text(), true); }
-  };
-  mask.querySelector('#sec-skip').onclick = () => {
-    if (confirm('不设密码，局域网内任何人都能访问面板。确定跳过？')) {
-      localStorage.setItem('m7a_skip_password', '1');
-      close();
-    }
-  };
-}
 
 function toast(text, err) {
   let el = document.getElementById('toast');
@@ -1372,8 +1359,7 @@ function renderInstall(s) {
 function renderTask(s) {
   const t = s.task || {};
   const running = t.status === 'running';
-  const runMain = $('run-main'); if (runMain) runMain.disabled = !s.installed || running;
-  const stopBtn = $('stop-task'); if (stopBtn) stopBtn.disabled = !running;
+  document.querySelectorAll('[data-run], #quick button, #run-full').forEach((button) => { button.disabled = !s.installed || running; });
   const runStop = $('run-stop'); if (runStop) runStop.disabled = !running;
   document.querySelectorAll('.taskbtn').forEach((b) => { b.disabled = !s.installed || running; });
   document.querySelectorAll('.qbtn').forEach((b) => { b.disabled = !s.installed || running; });
@@ -1382,7 +1368,7 @@ function renderTask(s) {
 const PLAN_NAMES = {
   redemption: '兑换码', relic_cleanup: '每周遗器清理', support: '查询支援实训', activity: '活动',
   power: '清体力', reward: '领取奖励', daily: '每日实训', echo: '历战余响', currencywars: '货币战争',
-  divergent: '差分宇宙', fight: '锄大地', universe: '模拟宇宙', forgottenhall: '混沌回忆',
+  divergent: '差分宇宙', unknowable: '模拟宇宙·不可知域', fight: '锄大地', universe: '模拟宇宙', forgottenhall: '混沌回忆',
   purefiction: '虚构叙事', apocalyptic: '末日幻影', character_export: '角色面板导出', main: '完整运行',
 };
 let RUN = null;
@@ -1537,9 +1523,8 @@ async function refreshStatus() {
     INSTALLED = !!s.installed;
     if (INSTALLED !== was) { if (INSTALLED) loadSchema(); else updateNav(); }
     renderInstall(s); renderTask(s); updateOverview(s); loadRun();
-    const banner = $('security-banner');
-    if (banner) banner.hidden = !!s.password_set;
-    if (s.password_set === false && !localStorage.getItem('m7a_skip_password')) showSecurityModal();
+
+
     if (s.install && s.install.status === 'running') refreshInstallLog();
   } catch (e) {}
 }
@@ -1552,7 +1537,7 @@ async function runTask(id) {
   if (!await askConfirm('运行任务', '运行「' + ((TASKS.find((t) => t[0] === id) || [id,id])[1]) + '」？')) return;
   const r = await api('/api/task/start', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({task:id})});
   const d = await r.json().catch(() => ({}));
-  const msg = $('task-msg'); if (msg) msg.textContent = r.ok ? '已启动' : (d.error || '启动失败');
+  if (!r.ok) { toast(d.error || '启动失败，请检查运行环境', true); return; }
   if (r.ok) { switchPage('running'); runStartedAt = Date.now(); startRunningPoll(); }
   setTimeout(refreshStatus, 1200);
 }
@@ -1649,11 +1634,7 @@ async function delWorkflow(name) {
   if (r.ok) loadWorkflows();
 }
 $('wf-new').onclick = newWorkflow;
-if ($('security-open')) $('security-open').onclick = () => { securityShown = false; showSecurityModal(); };
-if ($('security-dismiss')) $('security-dismiss').onclick = () => {
-  localStorage.setItem('m7a_skip_password', '1');
-  if ($('security-banner')) $('security-banner').hidden = true;
-};
+
 document.querySelectorAll('.metric[data-go]').forEach((card) => {
   card.onclick = () => {
     const go = card.dataset.go;
@@ -1886,7 +1867,7 @@ $('save-mirror').onclick = async () => {
 $('save-pass').onclick = async () => {
   const old = $('old-pass').value, nw = $('new-pass').value;
   const r = await api('/api/settings/password', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({old:old,new:nw})});
-  if (r.ok) { $('pass-msg').textContent = nw ? '已设置密码，请重新登录' : '已关闭密码'; if (nw) { localStorage.removeItem(TOKEN_KEY); setTimeout(()=>{location.href='/login';},800); } }
+  if (r.ok) { $('pass-msg').textContent = '密码已修改，请重新登录'; localStorage.removeItem(TOKEN_KEY); setTimeout(()=>{location.href='/login';},800); }
   else $('pass-msg').textContent = await r.text();
 };
 $('update-src').onclick = async () => {

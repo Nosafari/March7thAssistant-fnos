@@ -2,11 +2,14 @@
 
 DATA="${TRIM_PKGVAR:-/vol1/@appdata/com.m7a.fnos}"
 APPDEST="${TRIM_APPDEST:-/vol1/@appcenter/com.m7a.fnos}"
-OLD_DATA="/vol1/@appdata/m7a"
-if [ "$DATA" != "$OLD_DATA" ] && [ -d "$OLD_DATA" ] && [ ! -f "$DATA/config.yaml" ]; then
-    mkdir -p "$DATA"
-    cp -a "$OLD_DATA/." "$DATA/" 2>/dev/null || true
+OLD_DATA="${DATA%/*}/m7a"
+mkdir -p "$DATA" || exit 1
+if [ "$DATA" != "$OLD_DATA" ] && [ -d "$OLD_DATA" ] && [ ! -f "$DATA/config.yaml" ] && [ ! -f "$DATA/.initialized" ]; then
+    cp -an "$OLD_DATA/." "$DATA/" || exit 1
 fi
+TRIM_PKGVAR="$DATA" python3 "$APPDEST/panel/panel_access.py" 2>"${TRIM_TEMP_LOGFILE:-/dev/stderr}" || exit 1
+unset wizard_panel_password
+touch "$DATA/.initialized" || exit 1
 SCHEDULER="$APPDEST/panel/scheduler.py"
 PYTHON="$DATA/src/.venv/bin/python"
 
@@ -15,9 +18,6 @@ if [ ! -x "$PYTHON" ]; then
         [ -x "$candidate" ] && PYTHON="$candidate" && break
     done
 fi
-
-pkill -f "panel/panel.py" 2>/dev/null || true
-sleep 1
 
 if [ -f "$SCHEDULER" ] && [ -x "$PYTHON" ]; then
     LINE="* * * * * M7A_DATA_DIR=$DATA M7A_APP_DEST=$APPDEST $PYTHON $SCHEDULER >> $DATA/scheduler.log 2>&1"

@@ -14,6 +14,8 @@
 import base64
 import hashlib
 import hmac
+import html
+import panel_access
 import json
 import os
 import platform
@@ -38,10 +40,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
+import netlisten
+
 APP_DEST = Path(os.environ.get("M7A_APP_DEST", Path(__file__).resolve().parent.parent))
-DATA = Path(os.environ.get("M7A_DATA_DIR", "/var/apps/m7a/var"))
+DATA = Path(os.environ.get("M7A_DATA_DIR", "/var/apps/com.m7a.fnos/var"))
 PANEL_DIR = Path(__file__).resolve().parent
-PORT = int(os.environ.get("M7A_PANEL_PORT", "8088"))
+PORT = netlisten.parse_port(os.environ.get("M7A_PANEL_PORT", "8088"), 8088)
+if PORT < 1 or PORT > 65535:
+    PORT = 8088
 def allow_lan():
     try:
         with open(DATA / "network.json", encoding="utf-8") as handle:
@@ -50,7 +56,7 @@ def allow_lan():
         return True
 
 
-BIND = os.environ.get("M7A_BIND") or ("0.0.0.0" if allow_lan() else "127.0.0.1")
+BIND = os.environ.get("M7A_BIND") or ("dual" if allow_lan() else "loopback")
 PASSWORD = os.environ.get("M7A_PANEL_PASSWORD", "")
 USERNAME = os.environ.get("M7A_PANEL_USER", "m7a")
 MIRROR = os.environ.get("M7A_MIRROR", "cn")
@@ -75,38 +81,19 @@ PASSWORD_FILE = DATA / "panel_password"
 
 
 def ensure_initial_password():
-    try:
-        if PASSWORD_FILE.exists() and PASSWORD_FILE.read_text(encoding="utf-8").strip():
-            return
-    except Exception:
-        pass
-    if PASSWORD:
-        return
-    password = "m7a-" + secrets.token_hex(4)
-    PASSWORD_FILE.parent.mkdir(parents=True, exist_ok=True)
-    PASSWORD_FILE.write_text(password, encoding="utf-8")
-    os.chmod(PASSWORD_FILE, 0o600)
-    note = DATA / "initial_password.txt"
-    note.write_text("首次登录密码：%s\n登录后请在设置里修改。\n" % password, encoding="utf-8")
-    os.chmod(note, 0o600)
-    append_log("[security] initial password generated, see initial_password.txt")
+    panel_access.bootstrap(DATA, fallback=PASSWORD)
 
 
 def current_password():
-    try:
-        saved = PASSWORD_FILE.read_text(encoding="utf-8").strip()
-        if saved:
-            return saved
-    except Exception:
-        pass
-    if PASSWORD:
-        try:
-            PASSWORD_FILE.parent.mkdir(parents=True, exist_ok=True)
-            PASSWORD_FILE.write_text(PASSWORD, encoding="utf-8")
-            os.chmod(PASSWORD_FILE, 0o600)
-        except Exception:
-            pass
-    return PASSWORD
+    return panel_access.read_password(DATA) or PASSWORD
+
+
+def login_page(error=''):
+    if panel_access.initial_active(DATA):
+        hint = '安装时未设置密码。请让管理员在飞牛文件管理地址栏打开以下目录，查看 <code>initial_password.txt</code>，登录后请修改密码。<br><code dir="ltr">%s</code>' % html.escape(str(DATA))
+    else:
+        hint = '请输入安装时设置的面板密码。升级或迁移后请用原密码，此时无需查找初始密码文件。'
+    return render_template('login.html', hint=hint, error=error)
 
 
 def session_token():
@@ -174,6 +161,7 @@ TASKS = [
     ("routine", "日常", "委托、支援、活动"),
     ("currencywars", "货币战争", ""),
     ("divergent", "差分宇宙", ""),
+    ("unknowable", "模拟宇宙·不可知域", ""),
     ("fight", "锄大地", "耗时较长"),
     ("universe", "模拟宇宙", "耗时较长"),
     ("forgottenhall", "混沌回忆", ""),
@@ -389,6 +377,35 @@ def ensure_uv():
     return uv
 
 
+def switch_source(incoming):
+    if not (incoming / 'assets/config/config.example.yaml').is_file():
+        raise RuntimeError('源码包缺少配置模板，已保留原环境')
+    if not SRC.exists():
+        incoming.rename(SRC)
+        return
+    previous = DATA / ('src.previous-' + secrets.token_hex(6))
+    moved = []
+    SRC.rename(previous)
+    try:
+        for rel in ('.venv', '3rdparty/WebBrowser'):
+            old, new = previous / rel, incoming / rel
+            if old.exists() or old.is_symlink():
+                if new.parent.is_symlink():
+                    raise RuntimeError('源码包含异常链接')
+                new.parent.mkdir(parents=True, exist_ok=True)
+                if new.exists() or new.is_symlink():
+                    new.rename(previous / ('incoming-' + new.name))
+                old.rename(new)
+                moved.append((old, new))
+        incoming.rename(SRC)
+    except Exception:
+        for old, new in reversed(moved):
+            new.rename(old)
+        previous.rename(SRC)
+        raise
+    shutil.rmtree(previous, ignore_errors=True)
+
+
 def step_source(force=False):
     DATA.mkdir(parents=True, exist_ok=True)
     info = resolve_source()
@@ -410,10 +427,7 @@ def step_source(force=False):
     roots = [p for p in tmp.iterdir() if p.is_dir()]
     if len(roots) != 1:
         raise RuntimeError("源码包结构异常")
-    if SRC.exists():
-        # 保留数据软链目标，只删源码本体
-        shutil.rmtree(SRC, ignore_errors=True)
-    shutil.move(str(roots[0]), str(SRC))
+    switch_source(roots[0])
     shutil.rmtree(tmp, ignore_errors=True)
     tarball.unlink(missing_ok=True)
     state = load_install()
@@ -465,112 +479,133 @@ def py_exe():
 
 
 ARM64_BROWSER_VERSIONS = ("158.0.8127.107", "153.0.8001.0")
+X86_BROWSER_VERSIONS = ("140.0.7339.207", "153.0.8001.0", "158.0.8127.107")
+BROWSER_ENV_FILE = DATA / "browser_env.json"
 
 
-def fetch_file(url, target, timeout=120):
-    existing = target.stat().st_size if target.exists() else 0
-    headers = {"User-Agent": "m7a-fnos"}
-    if existing:
-        headers["Range"] = "bytes=%d-" % existing
-    request = urllib.request.Request(url, headers=headers)
-    try:
-        response = urllib.request.urlopen(request, timeout=timeout)
-    except urllib.error.HTTPError as exc:
-        if exc.code == 416:
-            return
-        raise
-    with response:
-        status = getattr(response, "status", 200)
-        total = 0
-        content_range = response.headers.get("Content-Range")
-        if content_range and "/" in content_range:
-            try:
-                total = int(content_range.rsplit("/", 1)[1])
-            except ValueError:
-                total = 0
-        elif response.headers.get("Content-Length"):
-            total = existing + int(response.headers["Content-Length"])
-        mode = "ab" if existing and status == 206 else "wb"
-        if mode == "wb":
-            existing = 0
-        done = existing
-        last_report = done
-        step = max(total // 10, 1024 * 1024) if total else 1024 * 1024
-        with target.open(mode) as out:
-            while True:
-                chunk = response.read(1024 * 256)
-                if not chunk:
-                    break
-                out.write(chunk)
-                done += len(chunk)
-                if done - last_report >= step:
-                    last_report = done
-                    append_log("[install] arm64 下载 %d%% (%d/%d)" % (done * 100 // total, done, total) if total else "[install] arm64 下载 %d MB" % (done // 1024 // 1024))
-    if total and target.stat().st_size != total:
-        raise RuntimeError("下载大小不匹配: %d/%d" % (target.stat().st_size, total))
+def _browser_lib():
+    if str(PANEL_DIR) not in sys.path:
+        sys.path.insert(0, str(PANEL_DIR))
+    import browser_download
+    return browser_download
+
+
+def _browser_platform():
+    return _browser_lib().detect_platform()
+
+
+def fetch_file(url, target, timeout=120, **kwargs):
+    """兼容旧调用：交给独立模块做续传、重试和大小校验。"""
+    lib = _browser_lib()
+    kwargs.setdefault("retries", 3)
+    kwargs.setdefault("log", append_log)
+    return lib.download_file(url, target, timeout=timeout, **kwargs)
+
+
+def _install_builtin_browser():
+    lib = _browser_lib()
+    platform_dir = _browser_platform()
+    if platform_dir == "linux-arm64":
+        root = DATA / "browser_arm64"
+        layout = "flat"
+        versions = ARM64_BROWSER_VERSIONS
+    else:
+        # x86 放进上游认可的内置目录，环境变量同时指向这里
+        root = SRC / "3rdparty" / "WebBrowser"
+        layout = "cache"
+        versions = X86_BROWSER_VERSIONS
+    env = lib.install_browser(
+        root=root,
+        platform_dir=platform_dir,
+        versions=versions,
+        layout=layout,
+        env_path=BROWSER_ENV_FILE,
+        log=append_log,
+    )
+    append_log("[install] 内置浏览器就绪: %s (%s)" % (env.get("MARCH7TH_BROWSER_PATH"), platform_dir))
+    return env
 
 
 def download_arm64_browser():
-    target = DATA / "browser_arm64"
-    shutil.rmtree(target, ignore_errors=True)
-    target.mkdir(parents=True, exist_ok=True)
-    last_error = None
-    for version in ARM64_BROWSER_VERSIONS:
-        for base in (
-            "https://registry.npmmirror.com/-/binary/chrome-for-testing/%s/linux-arm64/" % version,
-            "https://storage.googleapis.com/chrome-for-testing-public/%s/linux-arm64/" % version,
-        ):
-            try:
-                for name in ("chrome-linux-arm64.zip", "chromedriver-linux-arm64.zip"):
-                    archive = target / name
-                    append_log("[install] arm64 下载 %s" % (base + name))
-                    fetch_file(base + name, archive)
-                    with zipfile.ZipFile(archive) as zf:
-                        zf.extractall(target)
-                    archive.unlink(missing_ok=True)
-                browser = target / "chrome-linux-arm64" / "chrome"
-                driver = target / "chromedriver-linux-arm64" / "chromedriver"
-                if not browser.is_file() or not driver.is_file():
-                    raise RuntimeError("解压后找不到 chrome/chromedriver")
-                browser.chmod(0o755)
-                driver.chmod(0o755)
-                for root_dir, _, files in os.walk(target):
-                    for name in files:
-                        try:
-                            (Path(root_dir) / name).chmod(0o755)
-                        except Exception:
-                            pass
-                write_json(DATA / "browser_env.json", {
-                    "MARCH7TH_BROWSER_PATH": str(browser),
-                    "MARCH7TH_DRIVER_PATH": str(driver),
-                })
-                append_log("[install] arm64 内置浏览器就绪: %s" % version)
-                return
-            except Exception as exc:
-                last_error = exc
-                continue
-    raise RuntimeError("arm64 内置浏览器下载失败: %s" % last_error)
+    lib = _browser_lib()
+    try:
+        env = lib.install_browser(
+            root=DATA / "browser_arm64",
+            platform_dir="linux-arm64",
+            versions=ARM64_BROWSER_VERSIONS,
+            layout="flat",
+            env_path=BROWSER_ENV_FILE,
+            log=append_log,
+        )
+        append_log("[install] arm64 内置浏览器就绪: %s" % env.get("MARCH7TH_BROWSER_PATH"))
+        return env
+    except Exception as exc:
+        raise RuntimeError("arm64 内置浏览器下载失败: %s" % exc)
 
 
-def step_browser():
-    if platform.machine().lower() in ("aarch64", "arm64"):
-        browser = os.environ.get("MARCH7TH_BROWSER_PATH") or shutil.which("chromium") or shutil.which("chromium-browser")
-        driver = os.environ.get("MARCH7TH_DRIVER_PATH") or shutil.which("chromedriver") or shutil.which("chromium-driver")
-        if browser and driver:
-            write_json(DATA / "browser_env.json", {"MARCH7TH_BROWSER_PATH": browser, "MARCH7TH_DRIVER_PATH": driver})
-            append_log("[install] arm64 使用系统浏览器: %s / %s" % (browser, driver))
-            return
-        try:
-            download_arm64_browser()
-            return
-        except Exception as exc:
-            append_log("[install] arm64 内置浏览器不可用: %s" % exc)
-        raise RuntimeError("arm64 内置浏览器下载失败，且未找到系统 chromium/chromedriver。请安装 chromium 和 chromium-driver，或设置 MARCH7TH_BROWSER_PATH / MARCH7TH_DRIVER_PATH")
+def _use_system_browser():
+    lib = _browser_lib()
+    env = lib.find_system_browser()
+    if not env:
+        return None
+    write_json(BROWSER_ENV_FILE, env)
+    append_log("[install] 使用系统浏览器: %s / %s" % (
+        env.get("MARCH7TH_BROWSER_PATH"), env.get("MARCH7TH_DRIVER_PATH")))
+    return env
+
+
+def _try_upstream_browser_download():
     env = build_env({"MARCH7TH_BROWSER_DOWNLOAD_USE_MIRROR": "true"})
     code = run_cmd([str(py_exe()), "build.py", "--task", "browser"], cwd=SRC, env=env)
     if code != 0:
-        raise RuntimeError("浏览器下载失败")
-    append_log("[install] browser ready")
+        raise RuntimeError("上游 build.py 浏览器下载失败 (exit %s)" % code)
+    lib = _browser_lib()
+    root = SRC / "3rdparty" / "WebBrowser"
+    installed = lib.locate_installed_browser(
+        root, "linux64", layout="cache", versions=X86_BROWSER_VERSIONS
+    ) or lib.locate_installed_browser(root, "linux64", layout="cache", versions=None)
+    if not installed:
+        raise RuntimeError("上游 build.py 已结束，但找不到可用的 chrome/chromedriver")
+    write_json(BROWSER_ENV_FILE, installed)
+    append_log("[install] 上游浏览器就绪: %s" % installed.get("MARCH7TH_BROWSER_PATH"))
+    return installed
+
+
+def step_browser():
+    lib = _browser_lib()
+    platform_dir = _browser_platform()
+    override = lib.configured_browser()
+    if override:
+        write_json(BROWSER_ENV_FILE, override)
+        append_log("[install] 使用指定浏览器: %s / %s" % (
+            override.get("MARCH7TH_BROWSER_PATH"), override.get("MARCH7TH_DRIVER_PATH")))
+        return
+
+    errors = []
+    try:
+        _install_builtin_browser()
+        return
+    except Exception as exc:
+        errors.append("内置浏览器: %s" % exc)
+        append_log("[install] %s 内置浏览器下载失败，尝试回退: %s" % (platform_dir, exc))
+
+    env = _use_system_browser()
+    if env:
+        return
+    errors.append("系统浏览器: 未找到 chromium/chromedriver")
+
+    if platform_dir != "linux-arm64":
+        try:
+            _try_upstream_browser_download()
+            return
+        except Exception as exc:
+            errors.append("上游下载: %s" % exc)
+            append_log("[install] 上游浏览器下载失败: %s" % exc)
+
+    suffix = "。请安装 chromium 和 chromium-driver，或设置 MARCH7TH_BROWSER_PATH / MARCH7TH_DRIVER_PATH"
+    if platform_dir == "linux-arm64":
+        raise RuntimeError("arm64 浏览器不可用：%s%s" % ("；".join(errors), suffix))
+    raise RuntimeError("浏览器下载失败：%s%s" % ("；".join(errors), suffix))
 
 
 def step_ocr():
@@ -603,7 +638,7 @@ def install_scheduler_cron():
     try:
         result = subprocess.run(["crontab", "-l"], capture_output=True, text=True, timeout=10)
         lines = [item for item in (result.stdout or "").splitlines() if "panel/scheduler.py" not in item]
-        subprocess.run(["crontab", "-"], input="\n".join(lines + [line]) + "\n", text=True, timeout=10)
+        subprocess.run(["crontab", "-"], input="\n".join(lines + [line]) + "\n", text=True, timeout=10, check=True)
         append_log("[install] cron updated")
     except Exception as exc:
         append_log("[install] cron update failed: %s" % exc)
@@ -1052,7 +1087,9 @@ def prelogin():
 def backup_data():
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     dest = DATA / ("backup-" + stamp)
-    dest.mkdir(parents=True, exist_ok=True)
+    dest.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if (DATA / 'accounts').is_dir():
+        shutil.copytree(DATA / 'accounts', dest / 'accounts', ignore=_profile_ignore, symlinks=True, dirs_exist_ok=True)
     if CONFIG.is_file():
         shutil.copy2(CONFIG, dest / "config.yaml")
     if LOGS.is_dir():
@@ -1102,11 +1139,6 @@ def scheduler_tick_locked():
             scheduler_tick()
     except BlockingIOError:
         return
-    except Exception:
-        try:
-            scheduler_tick()
-        except Exception:
-            pass
 
 
 def scheduler_loop():
@@ -1612,14 +1644,14 @@ def panel_version():
             return value
     except Exception:
         pass
-    for manifest in (Path(__file__).resolve().parents[1] / "manifest", Path("/var/apps/m7a/manifest")):
+    for manifest in (Path(__file__).resolve().parents[1] / "manifest", Path("/var/apps/com.m7a.fnos/manifest")):
         try:
             match = re.search(r"^version\s*=\s*(\S+)", manifest.read_text(encoding="utf-8"), re.M)
             if match:
                 return match.group(1)
         except Exception:
             continue
-    return "1.0.45"
+    return "unknown"
 
 
 def overview_reading(text, key):
@@ -1696,7 +1728,7 @@ def weekly_status(text):
 
 def uninstall_all(dry_run=True):
     names = ["src", "python", "browser", "ocr", "logs", "config.yaml", "accounts",
-             "update", "schema.json", "install_state.json", "task_state.json",
+             "update", "updates", "browser_arm64", "browser_env.json", "schema.json", "install_state.json", "task_state.json",
              "schedule_state.json", "schedule.json", "panel.log", "scheduler.log"]
     targets = []
     for name in names:
@@ -1905,7 +1937,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def is_authed(self):
         if not current_password():
-            return True
+            return False
         token = session_token()
         cookie = self.headers.get("Cookie") or ""
         for part in cookie.split(";"):
@@ -1919,7 +1951,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 raw = base64.b64decode(auth[6:]).decode("utf-8", "replace")
                 user, _, password = raw.partition(":")
-                if user == USERNAME and hmac.compare_digest(password, current_password()):
+                if user == USERNAME and hmac.compare_digest(password.encode(), current_password().encode()):
                     return True
             except Exception:
                 pass
@@ -1961,7 +1993,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_text(200, "ok")
             return
         if path == "/login":
-            self.send_text(200, render_template("login.html", error=""), "text/html; charset=utf-8")
+            self.send_text(200, login_page(), "text/html; charset=utf-8")
             return
         if not self.is_authed():
             if path.startswith("/api/"):
@@ -2161,14 +2193,11 @@ class Handler(BaseHTTPRequestHandler):
             body = self.read_body(8192) or ""
             password = (parse_qs(body).get("password") or [""])[0]
             expected = current_password()
-            if not expected:
-                self.redirect("/")
-                return
-            if hmac.compare_digest(password, expected):
+            if expected and hmac.compare_digest(password.encode(), expected.encode()):
                 cookie = "%s=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000" % (COOKIE_NAME, session_token())
-                self.redirect("/?t=" + session_token(), cookie=cookie)
+                self.redirect("/", cookie=cookie)
             else:
-                self.send_text(401, render_template("login.html", error="密码不正确"), "text/html; charset=utf-8")
+                self.send_text(401, login_page('密码不正确'), "text/html; charset=utf-8")
             return
         if not self.is_authed():
             self.send_json(401, {"error": "unauthorized"})
@@ -2187,7 +2216,8 @@ class Handler(BaseHTTPRequestHandler):
                 payload = json.loads(body or "{}")
             except Exception:
                 payload = {}
-            self.send_json(200, uninstall_all(dry_run=bool(payload.get("dry_run"))))
+            confirmed = isinstance(payload, dict) and payload.get('dry_run') is False and payload.get('confirm') == 'uninstall-resources'
+            self.send_json(200, uninstall_all(dry_run=not confirmed))
             return
         if path == "/api/network":
             try:
@@ -2343,7 +2373,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(job, dict):
                     continue
                 when = str(job.get("time") or "")
-                if not re.match(r"^\d{2}:\d{2}$", when):
+                if not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", when):
                     continue
                 if job.get("task") not in TASK_NAME:
                     continue
@@ -2416,20 +2446,15 @@ class Handler(BaseHTTPRequestHandler):
                 return
             old = str(data.get("old") or "")
             new = str(data.get("new") or "")
-            if not hmac.compare_digest(old, current_password()):
+            if not old or not hmac.compare_digest(old.encode(), current_password().encode()):
                 self.send_text(400, "原密码不正确")
                 return
             try:
-                if new == "":
-                    PASSWORD_FILE.unlink(missing_ok=True)
-                    self.send_json(200, {"ok": True, "disabled": True})
-                    return
-                if len(new) < 4:
-                    self.send_text(400, "新密码至少 4 位")
-                    return
-                PASSWORD_FILE.parent.mkdir(parents=True, exist_ok=True)
-                PASSWORD_FILE.write_text(new, encoding="utf-8")
-                os.chmod(PASSWORD_FILE, 0o600)
+                panel_access.validate(new)
+                panel_access.private_write(PASSWORD_FILE, new)
+            except ValueError as exc:
+                self.send_text(400, str(exc))
+                return
             except Exception as exc:
                 self.send_text(500, "保存失败：%s" % exc)
                 return
@@ -2451,10 +2476,16 @@ def main():
     ensure_initial_password()
     stale_install_check()
     threading.Thread(target=scheduler_loop, daemon=True).start()
-    server = ThreadingHTTPServer((BIND, PORT), Handler)
-    server.daemon_threads = True
-    print("m7a native panel listening on :%d, data=%s" % (PORT, DATA), flush=True)
-    server.serve_forever()
+    try:
+        servers = netlisten.create_servers(Handler, PORT, allow_lan=allow_lan(), bind=BIND)
+    except OSError as exc:
+        print("m7a native panel failed to listen on port %d: %s" % (PORT, exc), flush=True)
+        sys.exit(1)
+    print("m7a native panel listening on %s, data=%s" % (", ".join(servers.describe()), DATA), flush=True)
+    try:
+        servers.serve_forever()
+    finally:
+        servers.server_close()
 
 
 if __name__ == "__main__":

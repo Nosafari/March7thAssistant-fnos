@@ -2,7 +2,7 @@
   <img src="./ICON_256.PNG" width="120" alt="三月七小助手">
   <h1 align="center">三月七小助手 · 飞牛 NAS 版</h1>
   <p>把 <a href="https://github.com/moesnow/March7thAssistant">March7thAssistant</a> 装进飞牛 fnOS，用浏览器面板做配置、看运行、管定时。</p>
-  <p>支持 x86_64 和 arm64 的飞牛 fnOS</p>
+  <p>非官方社区移植版 · 飞牛版前端由 Nosafari 独立维护，<a href="https://github.com/Nosafari/March7thAssistant-fnos/issues">飞牛版问题请在此反馈</a>。</p>
 </div>
 
 ---
@@ -12,7 +12,7 @@
 - **总览**：开拓力（按 6 分钟 1 点推算）、每日实训、本周周常、下次定时、完整运行将执行、上次运行
 - **任务**：每天、每周、按月、限时、常驻任务的配置，启用开关，立即运行，上次完成时间
 - **运行**：当前任务、二维码、云游戏实时画面、步骤、日志筛选和复制
-- **定时**：系统 cron，每分钟检查，面板不运行也会触发；计划只由用户保存，更新不覆盖
+- **定时**：系统 cron，每分钟检查，关闭网页仍能触发，应用中心停用期间暂停调度；计划只由用户保存，更新不覆盖
 - **账号**：云游戏登录、扫码、预登录、账号存档切换
 - **设置**：运行方式、游戏、任务结束后、消息推送、外观、更新、数据备份、高级、关于
 - **更新**：源码增量替换，保留 Python、依赖、浏览器和 OCR；客户端更新可检查 GitHub Release 并下载 FPK
@@ -29,11 +29,11 @@
 
 ## 下载安装
 
-前往 [Releases](https://github.com/Nosafari/March7thAssistant-fnos/releases/latest) 下载 `m7a-native-<版本>.fpk`，在飞牛应用中心 → 手动安装。
+前往 [Releases](https://github.com/Nosafari/March7thAssistant-fnos/releases/latest) 下载 `com.m7a.fnos-<版本>.fpk`，在飞牛应用中心 → 手动安装。
 
 安装后打开应用，首次进入点「安装资源」，依次完成源码、Python 3.12、依赖、浏览器、OCR。全程不需要 Docker。
 
-数据目录：`/vol1/@appdata/m7a`
+数据目录示例：`/vol1/@appdata/com.m7a.fnos`，实际卷号以登录提示和安装位置为准。
 
 ## 首次配置
 
@@ -65,14 +65,16 @@
 
 ## 安全
 
-面板默认监听 `0.0.0.0:8088`，同一局域网内可直接打开。首次进入会弹一次设置访问密码，可以跳过，但总览会持续提示风险。建议安装后立即设置密码。
+安装时可设置面板密码，留空则自动生成。首次运行后，管理员按登录页提示在飞牛文件管理中查看 `initial_password.txt`。迁移或升级保留原密码，不会重新生成。请在「应用设置」修改初始密码。
+
+本次自定义端口适配要求 fnOS 1.2.1200 及以上，安装时可选 1024 至 65535，默认端口 8088。启用网络访问时请注意 IPv6 公网可达风险，建议仅在可信网络内使用，远程访问请使用 VPN 或带 HTTPS 的反向代理。
 
 ## 构建
 
 需要 [fnpack](https://developer.fnnas.com/docs/cli/fnpack/)：
 
 ```bash
-fnpack build --nosign -d ./app
+fnpack build --nosign -d .
 ```
 
 签名发布需要飞牛开发者证书：
@@ -96,7 +98,7 @@ fnpack build
 - NAS 上不提供本地游戏、启动器、游戏更新/预下载、UAC、桌面分身、解锁帧率、触屏模式、窗口记忆、声音提示、Windows 通知、ADB/模拟器、全局快捷键、多账号轮流
 - 云游戏免费时长用尽会中断长任务
 - 源码更新只替换 `src`，运行时、浏览器和 OCR 保留
-- FPK 目前未签名，安装时走应用中心手动安装
+- 本地未签名构建仅供调试，分发时使用开发者证书签名，私钥保存在项目目录之外
 
 ## 致谢
 
