@@ -14,6 +14,7 @@
 import base64
 import hashlib
 import hmac
+import math
 import html
 import panel_access
 import json
@@ -794,7 +795,9 @@ def ensure_headless_config():
     text = read_config_text()
     if not text:
         return
-    changed = False
+    repaired = repair_select_values(text)
+    changed = repaired != text
+    text = repaired
     if parse_bool(get_scalar(text, "browser_headless_restart_on_not_logged_in"), True):
         text = set_scalar(text, "browser_headless_restart_on_not_logged_in", False)
         changed = True
@@ -817,8 +820,11 @@ def start_task(task_id):
     state = task_snapshot()
     if state.get("status") == "running" and process_alive(state.get("pid")):
         return False, "已有任务在运行：%s" % state.get("name", state.get("task"))
+    try:
+        ensure_headless_config()
+    except ValueError as exc:
+        return False, str(exc)
     cleanup_browser()
-    ensure_headless_config()
     env = build_env({
         "MARCH7TH_CLOUD_GAME_ENABLE": "true",
         "MARCH7TH_BROWSER_HEADLESS_ENABLE": "true",
@@ -1191,7 +1197,13 @@ def set_scalar(text, key, value):
     pattern = scalar_pattern(key)
     replacement = yaml_value(value)
     if pattern.search(text):
-        return pattern.sub(lambda m: "%s %s" % (m.group(1), replacement), text, count=1)
+        def replace(match):
+            raw = match.group(2)
+            # Preserve a trailing YAML comment, not a hash inside a quoted value.
+            comment = re.fullmatch(r'''(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^'"#].*?)([ \t]+#.*)''', raw)
+            suffix = comment.group(1) if comment else (' ' + raw if raw.startswith('#') else '')
+            return '%s %s%s' % (match.group(1), replacement, suffix)
+        return pattern.sub(replace, text, count=1)
     if text and not text.endswith("\n"):
         text += "\n"
     return text + "%s: %s\n" % (key, replacement)
@@ -1313,6 +1325,9 @@ def config_form():
     for field in FORM_FIELDS:
         if field["type"] == "bool":
             scalars[field["key"]] = parse_bool(get_scalar(text, field["key"]))
+        elif field['type'] == 'select':
+            key = field['key']
+            scalars[key] = get_value(text, key, 'select', schema_fields().get(key, field))
         else:
             scalars[field["key"]] = get_scalar(text, field["key"], "")
     teams = {key: get_team(text, key) for key, _ in TEAM_KEYS}
@@ -1356,13 +1371,66 @@ def load_schema():
     return _schema_cache
 
 
+def schema_fields():
+    return {field['key']: field for page in load_schema().get('pages', [])
+            for group in page.get('groups', []) for field in group.get('fields', [])}
+
+
 def schema_types():
-    types = {}
-    for page in load_schema().get("pages", []):
-        for group in page.get("groups", []):
-            for field in group.get("fields", []):
-                types[field["key"]] = field["type"]
-    return types
+    return {key: field['type'] for key, field in schema_fields().items()}
+
+
+# Sliders accept intermediate values, not only the discrete schema presets.
+SLIDER_LIMITS = {'browser_scale_factor': (0.5, 2), 'cloud_game_max_queue_time': (10, 120),
+                 'cloud_game_login_timeout': (5, 60)}
+
+
+def select_value(field, value, *, validate=False):
+    kind = field.get('value_type', 'string')
+    key = field['key']
+    invalid = ValueError('无效选项：%s' % key)
+    if value is None or isinstance(value, (dict, list)):
+        raise invalid
+    raw = str(value).strip()
+    if kind == 'bool':
+        if raw.lower() not in ('true', 'false', '1', '0', 'yes', 'no', 'on', 'off'):
+            raise invalid
+        result = parse_bool(raw)
+    elif kind == 'number':
+        if isinstance(value, bool) or not re.fullmatch(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?', raw):
+            raise invalid
+        result = float(raw)
+        if not math.isfinite(result):
+            raise invalid
+        if type(field.get('default')) is int and not result.is_integer():
+            raise invalid
+        if result.is_integer() and type(field.get('default')) is not float:
+            result = int(result)
+        if key == 'refresh_hour' and (type(result) is not int or not 0 <= result <= 23):
+            raise invalid
+    else:
+        result = str(value)
+    if validate:
+        if key in SLIDER_LIMITS:
+            low, high = SLIDER_LIMITS[key]
+            if not low <= result <= high:
+                raise invalid
+        elif field.get('options'):
+            options = (o['value'] if isinstance(o, dict) else o for o in field['options'])
+            if not any(result == select_value(field, option) for option in options):
+                raise invalid
+    return result
+
+
+def repair_select_values(text):
+    for key, field in schema_fields().items():
+        if field['type'] != 'select' or field.get('value_type') not in ('number', 'bool') or '.' in key:
+            continue
+        match = scalar_pattern(key).search(text)
+        if match and match.group(2).startswith(('"', "'")):
+            value = select_value(field, get_scalar(text, key))
+            text = set_scalar(text, key, value)
+    return text
 
 
 def get_block_value(text, key):
@@ -1386,11 +1454,19 @@ def get_block_value(text, key):
         return None
 
 
-def get_value(text, key, ftype):
+def get_value(text, key, ftype, field=None):
     if "." in key:
         base, sub = key.split(".", 1)
         obj = get_block_value(text, base)
-        return obj.get(sub, "") if isinstance(obj, dict) else ""
+        if not isinstance(obj, dict) or sub not in obj:
+            return ''
+        raw = obj[sub]
+        if ftype == 'select':
+            try:
+                return select_value(field or schema_fields().get(key, {'key': key}), raw)
+            except ValueError:
+                return None
+        return raw
     if ftype == "team":
         return get_team(text, key)
     if ftype == "kv_select":
@@ -1404,6 +1480,12 @@ def get_value(text, key, ftype):
     if ftype in ("power_plan", "kv", "kv_number", "friend_list", "team_list", "template", "channels"):
         return get_block_value(text, key)
     raw = get_scalar(text, key)
+    if ftype == 'select' and raw is not None:
+        field = field or schema_fields().get(key, {'key': key})
+        try:
+            return select_value(field, raw)
+        except ValueError:
+            return None
     if ftype == "switch":
         return parse_bool(raw)
     if ftype == "number":
@@ -1430,7 +1512,12 @@ def set_json_value(text, key, value):
     return text + "%s: %s\n" % (key, payload)
 
 
-def set_value(text, key, ftype, value):
+def set_value(text, key, ftype, value, field=None):
+    if ftype == 'select':
+        field = field or schema_fields().get(key, {'key': key})
+        value = select_value(field, value, validate=True)
+        if '.' not in key:
+            return set_scalar(text, key, value)
     if "." in key:
         base, sub = key.split(".", 1)
         obj = get_block_value(text, base)
@@ -1456,21 +1543,25 @@ def apply_values(payload):
     text = read_config_text()
     if not text:
         return False, "config.yaml 还没生成"
-    types = schema_types()
-    values = payload.get("values") or {}
-    for key, value in values.items():
-        ftype = types.get(key)
-        if not ftype:
-            continue
-        text = set_value(text, key, ftype, value)
-    backup_config()
+    fields = schema_fields()
+    values = payload.get('values') if isinstance(payload, dict) else None
+    if not isinstance(values, dict):
+        return False, '配置值格式不正确'
     try:
+        for key, value in values.items():
+            if key in fields:
+                text = set_value(text, key, fields[key]['type'], value, fields[key])
+    except ValueError as exc:
+        return False, str(exc)
+    try:
+        text = repair_select_values(text)
         import yaml
         yaml.safe_load(text)
     except ImportError:
         pass
     except Exception as exc:
         return False, "配置格式校验失败：%s" % exc
+    backup_config()
     tmp = CONFIG.with_name(CONFIG.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, CONFIG)
@@ -1490,9 +1581,10 @@ def apply_config_form(payload):
         if field["type"] == "bool":
             text = set_scalar(text, key, bool(value))
         elif field["type"] == "select":
-            if value not in field["options"]:
-                return False, "无效选项：%s" % key
-            text = set_scalar(text, key, value)
+            try:
+                text = set_value(text, key, 'select', value, {**field, **schema_fields().get(key, {})})
+            except ValueError as exc:
+                return False, str(exc)
         else:
             text = set_scalar(text, key, str(value))
     teams = payload.get("teams") or {}
@@ -1500,6 +1592,10 @@ def apply_config_form(payload):
     for key, team in teams.items():
         if key in valid and isinstance(team, list):
             text = set_team(text, key, team)
+    try:
+        text = repair_select_values(text)
+    except ValueError as exc:
+        return False, str(exc)
     backup_config()
     tmp = CONFIG.with_name(CONFIG.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
@@ -2120,8 +2216,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/values":
             text = read_config_text()
-            types = schema_types()
-            values = {key: get_value(text, key, ftype) for key, ftype in types.items()}
+            values = {key: get_value(text, key, field['type'], field) for key, field in schema_fields().items()}
             self.send_json(200, values)
             return
         if path == "/api/install/log":
@@ -2408,6 +2503,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/config":
             if not body or not body.strip():
                 self.send_text(400, "内容为空")
+                return
+            try:
+                body = repair_select_values(body)
+            except ValueError as exc:
+                self.send_text(400, str(exc))
                 return
             try:
                 backup_config()
