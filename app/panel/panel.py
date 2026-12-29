@@ -17,6 +17,8 @@ import hmac
 import math
 import html
 import panel_access
+import device_mode
+import adb_device
 import json
 import os
 import platform
@@ -49,15 +51,36 @@ PANEL_DIR = Path(__file__).resolve().parent
 PORT = netlisten.parse_port(os.environ.get("M7A_PANEL_PORT", "8088"), 8088)
 if PORT < 1 or PORT > 65535:
     PORT = 8088
-def allow_lan():
+NETWORK_LOCK = threading.Lock()
+
+
+def network_policy():
     try:
-        with open(DATA / "network.json", encoding="utf-8") as handle:
-            return bool(json.load(handle).get("allow_lan", True))
-    except Exception:
-        return True
+        data = json.loads((DATA / 'network.json').read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        data = {}
+    except (OSError, ValueError):
+        data = None
+    lan = isinstance(data, dict) and data.get('allow_lan', True) is True
+    return {'allow_lan': lan, 'allow_ipv6': lan and data.get('allow_ipv6') is True}
 
 
-BIND = os.environ.get("M7A_BIND") or ("dual" if allow_lan() else "loopback")
+def save_network(data):
+    if not isinstance(data, dict) or not data or any(k not in ('allow_lan', 'allow_ipv6') or type(v) is not bool for k, v in data.items()):
+        raise ValueError('网络开关必须为布尔值')
+    with NETWORK_LOCK:
+        policy = network_policy()
+        policy.update(data)
+        if not policy['allow_lan']:
+            if data.get('allow_ipv6'):
+                raise ValueError('请先允许局域网访问')
+            policy['allow_ipv6'] = False
+        panel_access.private_write(DATA / 'network.json', json.dumps(policy))
+        return policy
+
+
+BIND = os.environ.get('M7A_BIND')
+ACTIVE_NETWORK = network_policy()
 PASSWORD = os.environ.get("M7A_PANEL_PASSWORD", "")
 USERNAME = os.environ.get("M7A_PANEL_USER", "m7a")
 MIRROR = os.environ.get("M7A_MIRROR", "cn")
@@ -157,6 +180,7 @@ RELEASES_API = "https://api.github.com/repos/moesnow/March7thAssistant/releases/
 
 TASKS = [
     ("main", "完整运行", "日常 · 体力 · 领奖"),
+    ("adb_check", "安卓设备自检", "检测安卓设备与游戏画面"),
     ("daily", "每日实训", "实训 + 领奖"),
     ("power", "清体力", "按体力计划"),
     ("routine", "日常", "委托、支援、活动"),
@@ -790,14 +814,19 @@ def cleanup_browser():
             pass
 
 
-def ensure_headless_config():
+def ensure_headless_config(overrides=None):
     """NAS 没有显示器，未登录时不能切有窗口模式，否则浏览器必起不来。"""
     text = read_config_text()
     if not text:
         return
     repaired = repair_select_values(text)
-    changed = repaired != text
+    text_before = text
     text = repaired
+    for key, value in (overrides or {}).items():
+        if len(scalar_pattern(key).findall(text)) > 1:
+            raise ValueError('配置项重复，请检查：%s' % key)
+        text = set_scalar(text, key, value)
+    changed = text_before != text
     if parse_bool(get_scalar(text, "browser_headless_restart_on_not_logged_in"), True):
         text = set_scalar(text, "browser_headless_restart_on_not_logged_in", False)
         changed = True
@@ -811,29 +840,59 @@ def ensure_headless_config():
         os.replace(tmp, CONFIG)
 
 
+def change_device(payload):
+    choice = device_mode.selection(payload)
+    with device_mode.exclusive(DATA):
+        if task_snapshot().get('status') == 'running':
+            raise ValueError('任务运行中，请先停止任务再切换设备')
+        if not installed():
+            raise ValueError('请先完成资源安装')
+        device_mode.validate(choice, DATA, SRC, build_env())
+        device_mode.save(DATA, choice)
+    return device_mode.view(choice, TASK_NAME)
+
+
 def start_task(task_id):
+    try:
+        with device_mode.exclusive(DATA):
+            return _start_task_locked(task_id)
+    except (ValueError, OSError) as exc:
+        return False, str(exc)
+
+
+def _start_task_locked(task_id):
     global _task_proc
-    if task_id not in TASK_NAME:
+    if not isinstance(task_id, str) or task_id not in TASK_NAME:
         return False, "未知任务"
     if not installed():
         return False, "资源还没装好"
     state = task_snapshot()
     if state.get("status") == "running" and process_alive(state.get("pid")):
         return False, "已有任务在运行：%s" % state.get("name", state.get("task"))
-    try:
-        ensure_headless_config()
-    except ValueError as exc:
-        return False, str(exc)
-    cleanup_browser()
+    choice = device_mode.load(DATA)
+    adb = choice['mode'] == 'adb'
+    if task_id not in device_mode.view(choice, TASK_NAME)['allowed_tasks']:
+        return False, '当前运行方式不支持此任务，未执行'
+    if not CONFIG.is_file():
+        return False, '配置文件不存在，请先完成资源安装'
     env = build_env({
-        "MARCH7TH_CLOUD_GAME_ENABLE": "true",
+        'M7A_DATA_DIR': str(DATA),
+        "MARCH7TH_CLOUD_GAME_ENABLE": "false" if adb else "true",
         "MARCH7TH_BROWSER_HEADLESS_ENABLE": "true",
         "MARCH7TH_DOCKER_STARTED": "true",
         "MARCH7TH_LOG_LEVEL": "INFO",
         "TZ": os.environ.get("TZ", "Asia/Shanghai"),
     })
     env["PATH"] = str(VENV / "bin") + os.pathsep + env.get("PATH", "")
-    browser_env = read_json(DATA / "browser_env.json", {})
+    env.pop('M7A_SESSION_LAYOUT', None)
+    if adb:
+        overrides = device_mode.validate(choice, DATA, SRC, env)
+        ensure_headless_config(overrides)
+        browser_env = {}
+    else:
+        ensure_headless_config({'control_backend': 'cloud', 'ui_profile': 'pc_1080'})
+        cleanup_browser()
+        browser_env = read_json(DATA / 'browser_env.json', {})
     if isinstance(browser_env, dict):
         for key, value in browser_env.items():
             if value:
@@ -849,12 +908,14 @@ def start_task(task_id):
             start_new_session=True,
         )
     except Exception as exc:
-        handle.close()
         return False, "启动失败：%s" % exc
+    finally:
+        handle.close()
     _task_proc = proc
     save_task({
         "task": task_id,
         "name": TASK_NAME[task_id],
+        "mode": choice['mode'],
         "pid": proc.pid,
         "status": "running",
         "started_at": now_text(),
@@ -1108,7 +1169,7 @@ def backup_data():
 def load_schedule():
     data = read_json(SCHEDULE, None)
     if not isinstance(data, list):
-        return [{"time": "04:00", "task": "main", "enabled": True}]
+        return []
     return data
 
 
@@ -1128,7 +1189,10 @@ def scheduler_tick():
         fire_key = "%s@%s" % (minute_key, index)
         if state.get(fire_key):
             continue
-        ok, error = start_task(job.get("task"))
+        if job.get('task') == 'adb_check':
+            ok, error = False, '安卓自检只能手动运行'
+        else:
+            ok, error = start_task(job.get("task"))
         state[fire_key] = "fired" if ok else ("skipped: %s" % error)
         changed = True
     if changed:
@@ -2197,8 +2261,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/client_update/check":
             self.send_json(200, check_client_update())
             return
+        if path == '/api/device':
+            try:
+                self.send_json(200, device_mode.view(device_mode.load(DATA), TASK_NAME))
+            except ValueError as exc:
+                self.send_json(409, {'error': str(exc)})
+            return
         if path == "/api/network":
-            self.send_json(200, {"allow_lan": allow_lan()})
+            policy = network_policy()
+            self.send_json(200, dict(policy, restart=policy != ACTIVE_NETWORK, port=PORT))
             return
         if path == "/api/channels":
             self.send_json(200, channel_catalog_data())
@@ -2314,12 +2385,26 @@ class Handler(BaseHTTPRequestHandler):
             confirmed = isinstance(payload, dict) and payload.get('dry_run') is False and payload.get('confirm') == 'uninstall-resources'
             self.send_json(200, uninstall_all(dry_run=not confirmed))
             return
+        if path in ('/api/device', '/api/device/inspect'):
+            if self.headers.get_content_type() != 'application/json':
+                self.send_json(415, {'error': '请使用 JSON 请求'})
+                return
+            try:
+                if path.endswith('/inspect'):
+                    result = adb_device.inspect_devices(DATA, build_env())
+                else:
+                    result = change_device(json.loads(body or '{}'))
+                self.send_json(200, result)
+            except (ValueError, OSError) as exc:
+                self.send_json(400, {'error': str(exc)})
+            return
         if path == "/api/network":
             try:
                 data = json.loads(body or "{}")
-                allow = bool(data.get("allow_lan", True))
-                (DATA / "network.json").write_text(json.dumps({"allow_lan": allow}, ensure_ascii=False), encoding="utf-8")
-                self.send_json(200, {"ok": True, "allow_lan": allow, "restart": True})
+                policy = save_network(data)
+                self.send_json(200, dict(policy, ok=True, restart=policy != ACTIVE_NETWORK, port=PORT))
+            except ValueError as exc:
+                self.send_text(400, str(exc))
             except Exception as exc:
                 self.send_text(500, "保存失败：%s" % exc)
             return
@@ -2393,6 +2478,14 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.send_text(409, error)
             return
+        if path.startswith(('/api/account/', '/api/accounts/')):
+            try:
+                if device_mode.load(DATA)['mode'] == 'adb':
+                    self.send_text(409, '安卓模式下请在手机管理账号')
+                    return
+            except ValueError as exc:
+                self.send_text(409, str(exc))
+                return
         if path == "/api/account/relogin":
             ok, error = account_relogin()
             if ok:
@@ -2445,7 +2538,7 @@ class Handler(BaseHTTPRequestHandler):
             if ok:
                 self.send_json(200, {"ok": True})
             else:
-                self.send_text(400, error)
+                self.send_json(400, {'error': error})
             return
         if path == "/api/task/stop":
             ok, error = stop_task()
@@ -2470,6 +2563,9 @@ class Handler(BaseHTTPRequestHandler):
                 when = str(job.get("time") or "")
                 if not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", when):
                     continue
+                if job.get('task') == 'adb_check':
+                    self.send_text(400, '安卓自检只能手动运行')
+                    return
                 if job.get("task") not in TASK_NAME:
                     continue
                 cleaned.append({"time": when, "task": job["task"], "enabled": bool(job.get("enabled", True))})
@@ -2577,7 +2673,7 @@ def main():
     stale_install_check()
     threading.Thread(target=scheduler_loop, daemon=True).start()
     try:
-        servers = netlisten.create_servers(Handler, PORT, allow_lan=allow_lan(), bind=BIND)
+        servers = netlisten.create_servers(Handler, PORT, bind=BIND, **ACTIVE_NETWORK)
     except OSError as exc:
         print("m7a native panel failed to listen on port %d: %s" % (PORT, exc), flush=True)
         sys.exit(1)

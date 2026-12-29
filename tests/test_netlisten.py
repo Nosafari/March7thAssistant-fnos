@@ -117,8 +117,19 @@ class NetListenTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             netlisten.parse_port("abc")
 
+    def test_default_ipv4_only(self):
+        for bind in (None, 'dual', '0.0.0.0', '::'):
+            group = netlisten.create_servers(HealthHandler, 0, bind=bind)
+            with RunningServer(group) as server:
+                self.assertEqual(group.labels, ['0.0.0.0'])
+                self.assertEqual(get_health('127.0.0.1', server.port), (200, b'ok'))
+                if socket.has_ipv6:
+                    with socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as probe:
+                        probe.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+                        probe.bind(('::', server.port))
+
     def test_dual_stack_allows_ipv4_and_ipv6(self):
-        group = netlisten.create_servers(HealthHandler, 0, allow_lan=True)
+        group = netlisten.create_servers(HealthHandler, 0, allow_lan=True, allow_ipv6=True)
         self.assertEqual(group.labels, ["[::]"] if netlisten._ipv6_available() else ["0.0.0.0"])
         with RunningServer(group) as server:
             self.assertEqual(get_health("127.0.0.1", server.port), (200, b"ok"))
@@ -152,7 +163,7 @@ class NetListenTests(unittest.TestCase):
             self.assertTrue(netlisten.port_in_use(server.port))
 
     def test_legacy_bind_values_map_to_dual_and_loopback(self):
-        dual = netlisten.create_servers(HealthHandler, 0, allow_lan=True, bind="0.0.0.0")
+        dual = netlisten.create_servers(HealthHandler, 0, allow_lan=True, bind="0.0.0.0", allow_ipv6=True)
         with RunningServer(dual) as server:
             self.assertEqual(get_health("127.0.0.1", server.port), (200, b"ok"))
             if netlisten._ipv6_available():
@@ -163,11 +174,12 @@ class NetListenTests(unittest.TestCase):
             if netlisten._ipv6_available():
                 self.assertIn("[::1]", loop.labels)
 
-    def test_explicit_dual_host(self):
-        group = netlisten.create_servers(HealthHandler, 0, allow_lan=False, bind="dual")
+    def test_loopback_overrides_dual_host(self):
+        group = netlisten.create_servers(HealthHandler, 0, allow_lan=False, bind="dual", allow_ipv6=True)
         with RunningServer(group) as server:
             self.assertEqual(get_health("127.0.0.1", server.port), (200, b"ok"))
-            self.assertEqual(group.labels, ["[::]"] if netlisten._ipv6_available() else ["0.0.0.0"])
+            self.assertNotIn('[::]', group.labels)
+            self.assertNotIn('0.0.0.0', group.labels)
 
     def test_port_conflict_detected(self):
         group = netlisten.create_servers(HealthHandler, 0, allow_lan=True)

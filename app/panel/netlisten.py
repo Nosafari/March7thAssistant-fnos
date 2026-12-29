@@ -210,14 +210,18 @@ def _bind_hosts(handler_cls, hosts, port):
     return servers, labels
 
 
-def create_servers(handler_cls, port, allow_lan=True, bind=None):
-    """按配置创建监听服务器。
-
-    bind 为空时：允许局域网用 IPv6 双栈，关闭局域网只监听 IPv4/IPv6 回环。
-    bind 可传 loopback/local/dual/lan、单个地址或逗号分隔的地址列表。
-    """
+def create_servers(handler_cls, port, allow_lan=True, bind=None, *, allow_ipv6=False):
+    """Only explicit opt-in allows non-loopback IPv6, including legacy dual binds."""
     port = parse_port(port)
     raw = (bind or "").strip()
+    if not allow_lan or raw.lower() in _LOOPBACK_NAMES:
+        return ServerGroup(*_bind_loopback(handler_cls, port))
+    if allow_ipv6 is not True:
+        if not raw or raw.lower() in _DUAL_NAMES:
+            raw = '0.0.0.0'
+        if ':' in raw:
+            raise ValueError('未开启 IPv6 网络访问，拒绝绑定 IPv6 地址')
+        return ServerGroup(*_bind_hosts(handler_cls, raw.split(','), port))
     if raw:
         lowered = raw.lower()
         if lowered in _LOOPBACK_NAMES:

@@ -37,6 +37,24 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(json.loads((self.data/'settings.json').read_text())['mirror'], 'global')
         self.assertEqual(schedule.read_bytes(), b'untouched')
 
+    def test_network_opt_in(self):
+        config = self.data / 'network.json'
+        self.assertEqual(panel.network_policy(), {'allow_lan': True, 'allow_ipv6': False})
+        for raw in ('{}', '{"allow_lan":true}', '{"allow_ipv6":"true"}', '{"allow_ipv6":1}', '{'):
+            config.write_text(raw)
+            self.assertFalse(panel.network_policy()['allow_ipv6'])
+        config.write_text('{"allow_lan":true}')
+        for value in ('true', 1, None):
+            with self.assertRaises(ValueError):
+                panel.save_network({'allow_ipv6':value})
+        panel.save_network({'allow_ipv6':True})
+        self.assertTrue(panel.network_policy()['allow_ipv6'])
+        panel.save_network({'allow_lan':False})
+        with self.assertRaises(ValueError):
+            panel.save_network({'allow_ipv6':True})
+        panel.save_network({'allow_lan':True})
+        self.assertFalse(panel.network_policy()['allow_ipv6'])
+
     def test_install_port(self):
         env = dict(os.environ, TRIM_PKGVAR=str(self.data), wizard_panel_password='')
         args = [sys.executable, '-B', str(PANEL/'panel_access.py')]

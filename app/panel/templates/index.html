@@ -336,6 +336,7 @@ body.dark .badge.err{background:rgba(255,138,122,.12);color:#ff8a7a}
       <section class="page" id="page-account" hidden>
         <div class="panel" style="margin-bottom:12px">
           <div class="page-head"><h2>云·星穹铁道账号</h2><p>无头浏览器登录，扫码一次长期有效</p></div>
+          <div class="msg" id="acc-adb-note" role="status" hidden style="margin-bottom:8px">当前为安卓设备模式，云游戏账号与扫码登录不适用；切回云游戏后再使用。</div>
           <div class="setting-card"><div class="setting-info"><div class="setting-title">登录状态</div><div class="setting-desc" id="acc-state">—</div></div><span class="badge" id="acc-badge">—</span></div>
           <div class="setting-card"><div class="setting-info"><div class="setting-title">当前账号</div><div class="setting-desc">从抽卡记录或运行日志里识别</div></div><span id="acc-uid">—</span></div>
           <div class="setting-card"><div class="setting-info"><div class="setting-title">多账号</div><div class="setting-desc">云游戏模式同一时间只能运行一个账号。用下方账号存档切换。</div></div></div>
@@ -412,6 +413,7 @@ body.dark .badge.err{background:rgba(255,138,122,.12);color:#ff8a7a}
             <div style="font-size:11px;color:var(--muted);margin-bottom:6px">用米游社 App 扫码登录</div>
             <img id="run-qr-img" style="width:180px;border-radius:8px;background:#fff;padding:8px" alt="登录二维码">
           </div>
+          <div class="msg" id="live-adb-note" hidden style="margin-bottom:12px">当前为安卓设备模式，云游戏实时画面不适用。</div>
           <div id="live-panel" hidden style="margin-bottom:12px">
             <div style="font-size:11px;color:var(--muted);margin-bottom:6px">运行画面 · 云·星穹铁道</div>
             <img id="live-img" style="width:100%;max-height:360px;object-fit:contain;border-radius:8px;background:#111" alt="运行画面">
@@ -515,6 +517,7 @@ function switchPage(name) {
   if (name === 'schedule') loadSchedule();
   if (name === 'account') loadAccount();
   if (name === 'overview') loadAccount();
+  if (name === 'account' && DEVICE.mode === 'adb') toast('安卓设备模式下云游戏账号不适用', true);
   if (name === 'tasks') { const id = currentTask || SCHEMA.pages.find(isTaskPage)?.id; if (id) selectTask(id); }
   if (name === 'config') {
     const items = [...document.querySelectorAll('#setting-menu .task-item')];
@@ -540,8 +543,8 @@ function renderPageInto(page, el, opts) {
     html += '<div class="page-head"><h2>运行方式</h2><p>选择游戏在哪里运行，以及小助手怎样操作它。切换后从下一次任务开始生效。</p></div>';
     html += '<div class="mode-grid">'
       + '<div class="mode-card disabled" data-mode="local"><span class="dot"></span><h3>本地客户端</h3><p>Windows 本机运行，NAS 不支持</p></div>'
-      + '<div class="mode-card active" data-mode="cloud"><span class="dot"></span><h3>云·星穹铁道</h3><p>云游戏 + 无头浏览器，当前固定</p></div>'
-      + '<div class="mode-card disabled" data-mode="adb"><span class="dot"></span><h3>安卓设备</h3><p>ADB 连接，NAS 不支持</p></div>'
+      + '<div class="mode-card" data-mode="cloud"><span class="dot"></span><h3>云·星穹铁道</h3><p>云游戏 + 无头浏览器</p></div>'
+      + '<div class="mode-card" data-mode="adb"><span class="dot"></span><h3>安卓设备</h3><p>ADB 连接局域网设备</p></div>'
       + '</div>';
   } else {
     const title = document.createElement('span'); title.textContent = page.name;
@@ -566,17 +569,189 @@ function renderPageInto(page, el, opts) {
   });
   el.innerHTML = html;
   bindFields(el);
-  if (page.id === 'run_mode') {
-    el.querySelectorAll('.mode-card.disabled').forEach((card) => {
-      card.onclick = () => toast('NAS 版固定使用云·星穹铁道');
+  if (page.id === 'run_mode') setupRunMode(el);
+}
+
+const ADB_CLIENTS = {cn: '国服', bilibili: 'B服', global: '国际服'};
+let DEVICE = {mode: 'cloud', serial: '', client: 'cn', allowed_tasks: []};
+let ADB_INSPECT = null;
+
+function taskAllowed(id) {
+  if (id === 'adb_check') return DEVICE.mode === 'adb';
+  if (DEVICE.mode !== 'adb') return true;
+  const allowed = Array.isArray(DEVICE.allowed_tasks) ? DEVICE.allowed_tasks : [];
+  return allowed.includes(id);
+}
+
+function applyTaskAvailability() {
+  const installed = !!(STATUS && STATUS.installed);
+  const running = !!(STATUS && STATUS.task && STATUS.task.status === 'running');
+  document.querySelectorAll('[data-run], #quick button, #run-full').forEach((b) => {
+    const id = b.id === 'run-full' ? 'main' : (b.dataset.task || b.dataset.run || '');
+    const ok = taskAllowed(id);
+    b.disabled = !installed || running || !ok;
+    b.title = ok ? '' : '当前运行方式不支持该任务';
+  });
+  document.querySelectorAll('.taskbtn[data-task]').forEach((b) => {
+    const ok = taskAllowed(b.dataset.task);
+    b.disabled = !installed || running || !ok;
+    b.title = ok ? '' : '当前运行方式不支持该任务';
+  });
+  document.querySelectorAll('#schedule select[data-task-select]').forEach((sel) => {
+    const current = sel.value;
+    Array.from(sel.options).forEach((o) => {
+      o.disabled = !taskAllowed(o.value) && o.value !== current;
     });
+  });
+  const sb = $('adb-selfcheck');
+  if (sb) sb.disabled = !installed || running || DEVICE.mode !== 'adb' || !DEVICE.serial || !TASKS.some((t) => t[0] === 'adb_check');
+}
+
+function deviceClientLabel(v) { return ADB_CLIENTS[v] || v || '国服'; }
+
+function setupRunMode(el) {
+  const grid = el.querySelector('.mode-grid');
+  const cards = grid.querySelectorAll('.mode-card[data-mode="cloud"], .mode-card[data-mode="adb"]');
+  grid.querySelectorAll('.mode-card.disabled').forEach((card) => {
+    card.onclick = () => toast('NAS 不支持本地客户端');
+  });
+  const cloudWrap = document.createElement('div');
+  cloudWrap.id = 'run-cloud-settings';
+  let sib = grid.nextSibling;
+  while (sib) { const next = sib.nextSibling; cloudWrap.appendChild(sib); sib = next; }
+  const cloudPanel = document.createElement('div');
+  cloudPanel.className = 'setting-card block'; cloudPanel.id = 'cloud-settings';
+  cloudPanel.innerHTML = '<div class="setting-title">云·星穹铁道</div><div class="setting-desc">云游戏 + 无头浏览器，保存后定时任务也走云游戏。</div><div class="row" style="margin-top:8px"><button class="btn" id="cloud-save">保存运行方式</button><span class="msg" id="cloud-msg" role="status"></span></div>';
+  const adbPanel = document.createElement('div');
+  adbPanel.className = 'setting-card block'; adbPanel.id = 'adb-settings';
+  adbPanel.innerHTML = '<div class="setting-title">安卓设备设置</div>'
+    + '<div class="setting-desc" style="line-height:1.7;margin-top:4px">依赖路径：DATA/adb/platform-tools/adb 或系统 adb；DATA/adb/m7a-device-service.jar（来自上游完整包）。只识别已由应用用户授权连接的局域网 IPv4:端口，不扫描、不配对。</div>'
+    + '<div class="row" style="margin:10px 0 6px"><button class="btn" id="adb-inspect">检测设备</button><span class="msg" id="adb-inspect-msg" role="status"></span></div>'
+    + '<div class="formgrid">'
+    + '<label class="field">已授权设备<select id="adb-device" style="padding:7px 9px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:12px"></select></label>'
+    + '<label class="field">游戏客户端<select id="adb-client" style="padding:7px 9px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:12px"><option value="cn">国服</option><option value="bilibili">B服</option><option value="global">国际服</option></select></label>'
+    + '</div>'
+    + '<div class="row" style="margin-top:8px"><button class="btn" id="adb-save">保存运行方式</button><button class="btn ghost" id="adb-selfcheck">ADB 自检</button><span class="msg" id="adb-msg" role="status"></span></div>'
+    + '<div class="msg" id="adb-current" style="margin-top:6px"></div>';
+  el.appendChild(cloudPanel);
+  el.appendChild(cloudWrap);
+  el.appendChild(adbPanel);
+  const adbEls = {
+    inspect: $('adb-inspect'), inspectMsg: $('adb-inspect-msg'), device: $('adb-device'),
+    client: $('adb-client'), save: $('adb-save'), msg: $('adb-msg'), current: $('adb-current'),
+    selfcheck: $('adb-selfcheck'),
+  };
+  let selected = DEVICE.mode === 'adb' ? 'adb' : 'cloud';
+  function paint() {
+    cards.forEach((c) => c.classList.toggle('active', c.dataset.mode === selected));
+    adbPanel.hidden = selected !== 'adb';
+    cloudPanel.hidden = selected !== 'cloud';
+    cloudWrap.hidden = selected !== 'cloud';
+    adbEls.current.textContent = DEVICE.mode === 'adb'
+      ? ('当前运行方式：安卓设备 · ' + (DEVICE.serial || '未选择设备') + ' · ' + deviceClientLabel(DEVICE.client))
+      : '当前运行方式：云·星穹铁道';
+    const label = (TASKS.find((t) => t[0] === 'adb_check') || ['', 'ADB 自检'])[1];
+    adbEls.selfcheck.textContent = label;
+    applyTaskAvailability();
   }
+  function fillDevices(devices, preferred) {
+    adbEls.device.innerHTML = '';
+    const list = Array.isArray(devices) ? devices.filter((s) => typeof s === 'string' && s) : [];
+    if (!list.length) {
+      const o = document.createElement('option'); o.value = ''; o.textContent = '没有可用设备'; adbEls.device.appendChild(o);
+      return;
+    }
+    list.forEach((serial) => {
+      const o = document.createElement('option'); o.value = serial; o.textContent = serial; adbEls.device.appendChild(o);
+    });
+    if (preferred && list.includes(preferred)) adbEls.device.value = preferred;
+    else {
+      const prompt = new Option('请选择已授权设备', '', true, true);
+      prompt.disabled = true;
+      adbEls.device.prepend(prompt);
+      adbEls.device.value = '';
+    }
+  }
+  fillDevices(DEVICE.serial ? [DEVICE.serial] : [], DEVICE.serial);
+  adbEls.client.value = ADB_CLIENTS[DEVICE.client] ? DEVICE.client : 'cn';
+  cards.forEach((card) => {
+    card.onclick = () => {
+      selected = card.dataset.mode;
+      paint();
+      if (selected === 'adb' && DEVICE.mode !== 'adb') adbEls.inspectMsg.textContent = '先点检测，再选择已授权设备并保存';
+    };
+  });
+  adbEls.save.disabled = adbEls.device.disabled = true;
+  adbEls.inspect.onclick = async () => {
+    adbEls.inspect.disabled = true;
+    adbEls.save.disabled = adbEls.device.disabled = true;
+    adbEls.inspectMsg.textContent = '检测中…';
+    try {
+      const r = await api('/api/device/inspect', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || '检测失败');
+      ADB_INSPECT = d;
+      adbEls.inspectMsg.textContent = d.message || (d.ready ? '检测完成' : '未检测到已授权设备');
+      const devices = Array.isArray(d.devices) ? d.devices : [];
+      const ready = d.ready === true && devices.length > 0;
+      fillDevices(ready ? devices : [], DEVICE.serial);
+      adbEls.save.disabled = adbEls.device.disabled = !ready;
+    } catch (e) {
+      ADB_INSPECT = null;
+      adbEls.inspectMsg.textContent = (e && e.message) || '检测失败';
+    } finally { adbEls.inspect.disabled = false; }
+  };
+  adbEls.save.onclick = async () => {
+    const serial = adbEls.device.value;
+    if (!serial) { adbEls.msg.textContent = '请先检测并选择已授权设备'; return; }
+    const client = ADB_CLIENTS[adbEls.client.value] ? adbEls.client.value : 'cn';
+    if (!await askConfirm('切换到安卓设备', '保存后，定时任务也会走这台设备；该设备不支持的任务会被拒绝。')) return;
+    adbEls.save.disabled = true;
+    try {
+      const r = await api('/api/device', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({mode:'adb', serial: serial, client: client})});
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.error) { adbEls.msg.textContent = d.error || '保存失败'; return; }
+      DEVICE = {mode: d.mode === 'adb' ? 'adb' : 'cloud', serial: d.serial || '', client: d.client || 'cn', allowed_tasks: Array.isArray(d.allowed_tasks) ? d.allowed_tasks : []};
+      selected = DEVICE.mode;
+      adbEls.msg.textContent = '已保存';
+      paint();
+    } catch (e) { adbEls.msg.textContent = '保存失败'; }
+    finally { adbEls.save.disabled = adbEls.device.disabled; }
+  };
+  $('cloud-save').onclick = async () => {
+    if (DEVICE.mode !== 'cloud' && !await askConfirm('切换到云游戏', '保存后，定时任务也会走云游戏。')) return;
+    try {
+      const r = await api('/api/device', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({mode:'cloud'})});
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.error) { $('cloud-msg').textContent = d.error || '保存失败'; return; }
+      DEVICE = {mode: d.mode === 'adb' ? 'adb' : 'cloud', serial: d.serial || '', client: d.client || 'cn', allowed_tasks: Array.isArray(d.allowed_tasks) ? d.allowed_tasks : []};
+      selected = DEVICE.mode;
+      $('cloud-msg').textContent = '已保存';
+      paint();
+    } catch (e) { $('cloud-msg').textContent = '保存失败'; }
+  };
+  adbEls.selfcheck.onclick = () => runTask('adb_check');
+  paint();
+}
+
+async function loadDevice() {
+  try {
+    const r = await api('/api/device', {cache:'no-store'});
+    if (!r.ok) return;
+    const d = await r.json();
+    DEVICE = {mode: d.mode === 'adb' ? 'adb' : 'cloud', serial: d.serial || '', client: d.client || 'cn', allowed_tasks: Array.isArray(d.allowed_tasks) ? d.allowed_tasks : []};
+  } catch (e) { return; }
+  applyTaskAvailability();
+  if (currentPage === 'config' && currentSetting === 'run_mode' && $('adb-settings')) selectSetting('run_mode');
+  if ($('schedule') && scheduleData.length) renderSchedule();
+  if (currentPage === 'tasks' && currentTask) selectTask(currentTask);
 }
 
 function bindRunButtons() {
   document.querySelectorAll('[data-run]').forEach((b) => {
     b.onclick = () => runTask(b.dataset.run);
   });
+  applyTaskAvailability();
 }
 
 const TASK_DESC = {
@@ -614,6 +789,7 @@ function selectTask(id) {
   const runBtn = taskId && TASKS.some(([key]) => key === taskId) ? '<button class="btn" style="margin-left:auto" data-run="' + taskId + '">立即运行</button>' : '';
   renderPageInto(page, $('task-detail'), {desc: TASK_DESC[id] || '', actions: statusRow.replace('</div>', runBtn + '</div>') + enableCard, skipHeader: true});
   bindRunButtons();
+  applyTaskAvailability();
   loadValues();
 }
 
@@ -790,7 +966,7 @@ function selectStaticSetting(id, name) {
 }
 
 const SETTING_DESC = {
-  run_mode: '当前固定为云·星穹铁道，只能调整云游戏相关选项。',
+  run_mode: '选择游戏在哪里运行。切换后从下一次任务开始生效。',
   notify: '配置任务完成后的消息推送。',
   after_run: '配置任务完成后的动作。',
   advanced: '日志、OCR 和调试选项。',
@@ -843,18 +1019,38 @@ function selectSetting(id) {
   }
   if (id === 'advanced') {
     const box = $('setting-detail');
-    const card = document.createElement('div'); card.className = 'setting-card';
-    card.innerHTML = '<div class="setting-info"><div class="setting-title">允许局域网访问</div><div class="setting-desc" id="net-note">关闭后只监听 127.0.0.1，飞牛桌面入口可能无法打开。修改后重启应用生效。</div></div><div class="setting-control"><div class="sw" id="net-lan"></div></div>';
-    box.appendChild(card);
-    const sw = $('net-lan');
-    api('/api/network').then((r) => r.json()).then((d) => { sw.classList.toggle('on', !!d.allow_lan); });
-    sw.onclick = async () => {
-      const next = !sw.classList.contains('on');
-      sw.classList.toggle('on', next);
-      const r = await api('/api/network', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({allow_lan: next})});
-      if (!r.ok) { sw.classList.toggle('on', !next); toast('保存失败', true); }
-      else { $('net-note').textContent = next ? '已允许局域网访问，重启应用后生效' : '已关闭局域网访问，重启应用后生效'; }
-    };
+    const risk = '开启后将监听所有 IPv6 网络接口。若 NAS 有公网 IPv6 且防火墙放行，互联网用户可直接访问面板，明文连接可能泄露密码和账号信息。建议保持关闭，远程访问优先使用 VPN。';
+    const controls = {};
+    for (const [key, title, note] of [
+      ['allow_lan','允许局域网访问','关闭后仅本机可访问，同时关闭外部 IPv6。飞牛桌面入口可能无法打开。'],
+      ['allow_ipv6','允许 IPv6 网络访问（含公网）','默认关闭。' + risk]
+    ]) {
+      const card = document.createElement('div'); card.className = 'setting-card';
+      card.innerHTML = `<div class="setting-info"><div class="setting-title">${title}</div><div class="setting-desc">${note}</div></div><div class="setting-control"><button type="button" role="switch" class="sw" aria-label="${title}" aria-checked="false" style="border:0;padding:0" disabled></button></div>`;
+      box.appendChild(card);
+      controls[key] = card.querySelector('button');
+      controls[key].id = key === 'allow_lan' ? 'net-lan' : 'net-ipv6';
+      controls[key].onclick = () => syncNetwork(key);
+    }
+    const note = document.createElement('p'); note.className = 'setting-desc'; note.setAttribute('role','status'); box.appendChild(note);
+    let state;
+    async function syncNetwork(key) {
+      Object.values(controls).forEach(b => b.disabled = true);
+      try {
+        const next = key && !state[key];
+        if (key === 'allow_ipv6' && next && !await askConfirm('确认开启 IPv6 访问？', `面板端口：${state.port}/TCP。${risk}`)) return;
+        const response = await api('/api/network', key ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({[key]:next})} : {});
+        if (!response.ok) throw Error();
+        state = await response.json();
+        for (const [k,b] of Object.entries(controls)) {
+          b.classList.toggle('on', state[k] === true);
+          b.setAttribute('aria-checked', String(state[k] === true));
+        }
+        note.textContent = state.restart ? '已保存，请在飞牛应用中心重启应用。重启前仍按旧设置监听。' : '修改网络设置后，请在飞牛应用中心重启应用。';
+      } catch { toast('网络设置读写失败，请重新打开高级设置核实',true); }
+      finally { if (state) { controls.allow_lan.disabled = false; controls.allow_ipv6.disabled = !state.allow_lan; } }
+    }
+    syncNetwork();
   }
   loadValues();
 }
@@ -1285,15 +1481,17 @@ function renderQuick() {
     divergent: '<svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="3"/></svg>',
   };
   [['routine','日常'],['power','清体力'],['currencywars','货币战争'],['divergent','差分宇宙']].forEach(([id,name]) => {
-    const b = document.createElement('button'); b.className='qbtn'; b.innerHTML=(icons[id]||'') + '<span>' + name + '</span>';
+    const b = document.createElement('button'); b.className='qbtn'; b.dataset.task=id; b.innerHTML=(icons[id]||'') + '<span>' + name + '</span>';
     b.onclick=()=>runTask(id); box.appendChild(b);
   });
+  applyTaskAvailability();
 }
 function renderTasks() {
   const box = $('taskgrid'); box.innerHTML = '';
   TASKS.forEach(([id,name]) => {
-    const b = document.createElement('button'); b.className='taskbtn'; b.textContent=name; b.onclick=()=>runTask(id); box.appendChild(b);
+    const b = document.createElement('button'); b.className='taskbtn'; b.dataset.task=id; b.textContent=name; b.onclick=()=>runTask(id); box.appendChild(b);
   });
+  applyTaskAvailability();
 }
 
 function renderInstall(s) {
@@ -1321,13 +1519,20 @@ function renderInstall(s) {
     btn.disabled = running;
   } else {
     const t = s.task || {};
-    const logged = !!(ACCOUNT && ACCOUNT.logged_in);
+    const adb = DEVICE.mode === 'adb';
+    const logged = adb || !!(ACCOUNT && ACCOUNT.logged_in);
     if (t.status === 'running') {
       tag.textContent = '运行中';
       title.textContent = '正在运行：' + (t.name || '');
       sub.textContent = '任务结束后面板会自动更新状态';
       btn.textContent = '运行中…';
       btn.disabled = true;
+    } else if (adb) {
+      tag.textContent = '就绪';
+      title.textContent = '今天也交给三月七吧';
+      sub.textContent = '当前为安卓设备模式，点下面开始完整运行';
+      btn.textContent = '开始完整运行';
+      btn.disabled = false;
     } else if (!logged) {
       tag.textContent = '待登录';
       title.textContent = '环境就绪，扫码后开始';
@@ -1359,9 +1564,8 @@ function renderInstall(s) {
 function renderTask(s) {
   const t = s.task || {};
   const running = t.status === 'running';
-  document.querySelectorAll('[data-run], #quick button, #run-full').forEach((button) => { button.disabled = !s.installed || running; });
+  applyTaskAvailability();
   const runStop = $('run-stop'); if (runStop) runStop.disabled = !running;
-  document.querySelectorAll('.taskbtn').forEach((b) => { b.disabled = !s.installed || running; });
   document.querySelectorAll('.qbtn').forEach((b) => { b.disabled = !s.installed || running; });
 }
 
@@ -1452,7 +1656,7 @@ function updateOverview(s) {
   const advice = $('advice');
   if (advice) {
     const items = [];
-    if (!(ACCOUNT && ACCOUNT.logged_in)) items.push('账号未登录');
+    if (DEVICE.mode !== 'adb' && !(ACCOUNT && ACCOUNT.logged_in)) items.push('账号未登录');
     if (!jobs.length) items.push('还没有启用的定时');
     advice.textContent = items.length ? items.join(' · ') : '一切正常';
     advice.onclick = () => {
@@ -1534,6 +1738,8 @@ async function refreshInstallLog() {
   const pre = $('install-log'); pre.textContent = t || '等待开始…'; pre.scrollTop = pre.scrollHeight;
 }
 async function runTask(id) {
+  if (!taskAllowed(id)) { toast(id === 'adb_check' ? 'ADB 自检仅安卓设备模式可用，请先保存安卓设备' : '当前运行方式不支持该任务', true); return; }
+  if (id === 'adb_check' && DEVICE.mode === 'adb' && !DEVICE.serial) { toast('请先检测并保存已授权设备', true); return; }
   if (!await askConfirm('运行任务', '运行「' + ((TASKS.find((t) => t[0] === id) || [id,id])[1]) + '」？')) return;
   const r = await api('/api/task/start', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({task:id})});
   const d = await r.json().catch(() => ({}));
@@ -1568,7 +1774,14 @@ function renderSchedule() {
     minute.value = mm || '00';
     hour.onchange = minute.onchange = () => { job.time = hour.value + ':' + minute.value; };
     const task = document.createElement('select');
-    TASKS.forEach(([id,name]) => { const o=document.createElement('option'); o.value=id; o.textContent=name; task.appendChild(o); });
+    task.dataset.taskSelect = '1';
+    TASKS.filter(([id]) => id !== 'adb_check').forEach(([id,name]) => {
+      const o=document.createElement('option'); o.value=id;
+      const ok = taskAllowed(id);
+      o.textContent = ok ? name : (name + '（当前不支持）');
+      o.disabled = !ok && id !== job.task;
+      task.appendChild(o);
+    });
     task.value = job.task || 'main'; task.onchange=()=>{job.task=task.value;};
     const en = document.createElement('label'); en.style.cssText='display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted)';
     const cb = document.createElement('input'); cb.type='checkbox'; cb.checked=job.enabled!==false; cb.onchange=()=>{job.enabled=cb.checked;};
@@ -1577,6 +1790,7 @@ function renderSchedule() {
     del.onclick=()=>{scheduleData.splice(idx,1); renderSchedule();};
     row.appendChild(hour); row.appendChild(minute); row.appendChild(task); row.appendChild(en); row.appendChild(del); box.appendChild(row);
   });
+  applyTaskAvailability();
 }
 async function loadSchedule() {
   const r = await api('/api/schedule', {cache:'no-store'});
@@ -1586,6 +1800,18 @@ async function loadAccount() {
   const r = await api('/api/account', {cache:'no-store'});
   if (!r.ok) return;
   const d = await r.json();
+  const adb = DEVICE.mode === 'adb';
+  const note = $('acc-adb-note');
+  if (note) note.hidden = !adb;
+  if (adb) {
+    $('acc-name').textContent = '安卓设备模式';
+    $('acc-sub').textContent = '云游戏账号不适用';
+    $('acc-state').textContent = '当前为安卓设备模式，云游戏账号不适用；切回云游戏后再使用';
+    $('acc-badge').textContent = '不适用';
+    $('acc-badge').className = 'badge warn';
+    $('acc-uid').textContent = DEVICE.serial || '—';
+    return;
+  }
   const logged = !!d.logged_in;
   $('acc-name').textContent = logged ? (d.nickname || (d.uid ? ('UID ' + d.uid) : '已登录')) : '未登录';
   $('acc-sub').textContent = logged ? '已登录 · 点击查看' : '点击扫码登录';
@@ -1651,7 +1877,7 @@ if ($('log-copy')) $('log-copy').onclick = async () => {
 if ($('log-filter')) $('log-filter').onchange = loadLogs;
 if ($('run-full')) $('run-full').onclick = () => runTask('main');
 $('mascot').onclick = mascotPlay;
-$('account-card').onclick = () => switchPage('account');
+$('account-card').onclick = () => { switchPage('account'); };
 $('acc-relogin').onclick = async () => {
   if (!await askConfirm('重新扫码', '清除当前登录态并重新扫码？旧登录态会备份。')) return;
   const r = await api('/api/account/relogin', {method:'POST'});
@@ -1664,7 +1890,10 @@ $('acc-clear').onclick = async () => {
   $('acc-msg').textContent = r.ok ? '已清除' : await r.text();
   loadAccount();
 };
-$('acc-cloud').onclick = () => { switchPage('config'); selectSetting('run_mode'); };
+$('acc-cloud').onclick = () => {
+  if (DEVICE.mode === 'adb') { toast('安卓设备模式下云游戏设置不适用，请先切回云游戏', true); return; }
+  switchPage('config'); selectSetting('run_mode');
+};
 $('acc-prelogin').onclick = async () => {
   const r = await api('/api/account/prelogin', {method:'POST'});
   if (r.ok) { switchPage('running'); runStartedAt = Date.now(); startRunningPoll(); }
@@ -1773,6 +2002,12 @@ async function loadRunning() {
     }
   }
   try {
+    if (DEVICE.mode === 'adb') {
+      const note = $('live-adb-note'); if (note) note.hidden = false;
+      $('live-panel').hidden = true;
+      return;
+    }
+    const note = $('live-adb-note'); if (note) note.hidden = true;
     const live = await api('/api/live?t=' + Date.now(), {cache:'no-store'});
     if (live.ok) {
       $('live-panel').hidden = false;
@@ -1878,7 +2113,7 @@ $('update-src').onclick = async () => {
 };
 $('logout').onclick = () => { localStorage.removeItem(TOKEN_KEY); location.href = '/logout'; };
 
-renderQuick(); loadSchedule(); loadAccount(); loadCharacters(); loadAccounts(); updateNav(); refreshStatus();
+renderQuick(); loadSchedule(); loadAccount(); loadCharacters(); loadAccounts(); updateNav(); refreshStatus(); loadDevice();
 setInterval(refreshStatus, 4000);
 setInterval(() => { if (currentPage === 'logs') loadLogs(); }, 5000);
 </script>
